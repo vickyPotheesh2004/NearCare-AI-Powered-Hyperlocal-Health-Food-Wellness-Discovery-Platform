@@ -1,0 +1,51 @@
+# Local handoff/instructions are intentionally not part of the submission repo.
+NESCA_Codex_Handoff/
+
+# Secrets and local environment files
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+backend/.venv/
+
+# Node/Vite
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+.vite/
+*.tsbuildinfo
+
+# Tool/editor/OS files
+.idea/
+.vscode/
+*.code-workspace
+.DS_Store
+Thumbs.db
+
+# Test, recording, and local evidence artifacts
+coverage/
+playwright-report/
+test-results/
+artifacts/
+recordings/
+evidence/local/
+*.log
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.bak
