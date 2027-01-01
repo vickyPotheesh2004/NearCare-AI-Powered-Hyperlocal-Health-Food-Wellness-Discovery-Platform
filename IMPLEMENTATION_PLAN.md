@@ -122,6 +122,119 @@ provider errors in responses.
 - GitHub link, deployment link, quota, terms compatibility, and performance are
   `UNKNOWN` until actually verified.
 
+## Complete assessment and quality bar
+
+NearCare will not be declared complete based only on a successful demo. Before
+the final handoff, the implementation must go through a complete engineering
+assessment. Every result will be recorded as `PASS`, `FAIL`, `BLOCKED`, or
+`NOT_RUN` with the exact command, environment, timestamp, and relevant file or
+artifact.
+
+### Code and IDE validation
+
+- No syntax, import, type, lint, formatter, or build errors in backend or
+  frontend.
+- Python diagnostics: compile/import check, Ruff or equivalent lint/format
+  validation, strict Pydantic validation tests, and pytest.
+- TypeScript diagnostics: `tsc --noEmit`, ESLint, formatter check, Vite
+  production build, and frontend tests.
+- Verify the editor/IDE diagnostics for the complete NearCare workspace and
+  resolve all actionable errors and warnings caused by the implementation.
+- Confirm no dead imports, broken paths, missing environment variables in the
+  documented setup, unused core modules, or accidental TopicPulse artifacts.
+- Perform a clean-install validation from a fresh Python environment and fresh
+  Node dependency install; do not rely only on an existing cache.
+
+### Functional validation
+
+- Manual location, ambiguous candidate selection, GPS consent/denial/timeout,
+  and location refresh.
+- Natural-language parsing for pharmacy, clinic, hospital, healthy food,
+  organic store, wellness, radius, `near me`, and unsupported medical advice.
+- Live provider results, source attribution, retrieval timestamp, optional
+  fields, unknown-field display, Google Maps links, directions, and map mode.
+- Synchronized map/list selection, map failure with list recovery, category and
+  radius updates, open-now behavior, sort behavior, empty results, quota errors,
+  timeouts, malformed provider data, and stale-response protection.
+- Responsive behavior at 360px, 768px, and 1440px; keyboard navigation, focus,
+  screen-reader status announcements, reduced motion, and minimum tap targets.
+
+### Security, privacy, and policy validation
+
+- Secret scan of tracked files, Git diff, build output, logs, screenshots, and
+  frontend bundles; no provider key or private location leakage.
+- Explicit CORS, bounded inputs, safe error envelopes, URL/phone validation,
+  no arbitrary outbound fetch, no raw untrusted HTML, and redacted logs.
+- GPS is requested only after user action; precise coordinates and sensitive
+  health queries are not persisted, logged, analyzed, or sent to an LLM.
+- Google content/map restrictions, provider attribution, API terms, quota
+  limits, retry rules, and fallback map consistency are reviewed against the
+  selected provider's current documentation.
+
+### Performance and reliability validation
+
+- Measure actual browser-to-result and backend/provider timings with explicit
+  `n`, cold/warm labels, p50/p95, environment, commit, and error/429 counts.
+- Verify bounded concurrency, timeout/deadline behavior, finite retry, request
+  cancellation/latest-request-wins, connection reuse, and no automatic polling.
+- Test repeated searches within the authorized quota and stop immediately when
+  the provider limit or terms require it.
+- Validate that map/list rendering remains usable when optional fields or map
+  tiles fail, and that one malformed provider record cannot corrupt the whole
+  response.
+
+### Release and submission validation
+
+- README setup commands work on Windows with the documented Python and Node
+  toolchain, including exact local ports and environment variable names only.
+- CI runs from a clean checkout without provider calls, secrets, billing, or
+  TopicPulse dependencies.
+- Vercel/Render configurations are syntactically valid and only marked
+  `VERIFIED` after authorized deployment and unauthenticated access checks.
+- Git status is reviewed, generated/local files remain ignored, commit history
+  contains no secrets, and the final traceability table maps every mandatory
+  requirement to actual evidence.
+- Final handoff includes known limitations, blocked requirements, actual AI
+  usage, measured results, links only when verified, and precise next actions.
+
+“Perfect” means no known actionable implementation errors remain after these
+checks; it does not permit claiming zero problems before the checks are run.
+
+## Automatic score-and-repair loop
+
+After implementation begins, NearCare will use this loop for every validation
+area:
+
+```text
+run assessment
+  → collect failures, warnings, regressions, and missing evidence
+  → identify root cause
+  → implement the smallest safe fix
+  → rerun the affected check and all dependent checks
+  → repeat until all feasible checks pass
+```
+
+The target is 10/10 for every internally controllable area: code quality,
+IDE diagnostics, type/lint/format checks, tests, build, functional behavior,
+security, accessibility, responsiveness, reliability, documentation, and
+repository readiness. A score below 10/10 is not accepted as complete when the
+shortfall is caused by fixable implementation work.
+
+The loop stops only when one of these conditions is true:
+
+1. The affected check passes at 10/10 after rerunning it.
+2. The issue is an external blocker outside the codebase, such as missing
+   authorized credentials, provider outage/quota, account approval, or an
+   unavailable deployment service. The item is then marked `BLOCKED` with
+   evidence and a precise user action, while all unrelated checks continue.
+3. A rerun would violate provider terms, exhaust quota, activate billing,
+   expose private data, or perform an unauthorized external action. The item is
+   marked `BLOCKED` or `UNKNOWN`, never falsely passed.
+
+No infinite blind retry is allowed. Each iteration must produce a new diagnosis,
+fix, or evidence update, and the final report must show the score, checks run,
+remaining blockers, and exact reason for any non-10/10 result.
+
 ## Initial status
 
 | Area | Status | Evidence |
