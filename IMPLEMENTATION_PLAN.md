@@ -235,6 +235,112 @@ No infinite blind retry is allowed. Each iteration must produce a new diagnosis,
 fix, or evidence update, and the final report must show the score, checks run,
 remaining blockers, and exact reason for any non-10/10 result.
 
+## NearCare execution self-checklist
+
+This checklist is for the implementation and release agent. Every item must be
+checked with evidence before the related gate is marked complete. Unchecked
+items remain `NOT_RUN`; items blocked by external access remain `BLOCKED` with a
+recorded reason and next action.
+
+### Scope and preflight
+
+- [ ] Confirm the active scope is NearCare only.
+- [ ] Confirm no TopicPulse folder, repository, code, test, deployment, or dependency is created or modified.
+- [ ] Read `AGENTS.md`, `START_HERE.md`, `REQUIREMENTS_TRACEABILITY.md`, all NearCare documents, and relevant shared documents.
+- [ ] Check Git branch/status and preserve unrelated user changes.
+- [ ] Verify Python, Node, npm, Git, and Windows command paths.
+- [ ] Confirm the target repository path and intended GitHub owner/repository without publishing.
+- [ ] Confirm no billing activation, paid service, destructive operation, or unauthorized external action is required.
+
+### Planning and structure
+
+- [ ] Create only the NearCare repository structure described above.
+- [ ] Define typed contracts before connecting the UI to provider responses.
+- [ ] Define provider mode, map mode, category allowlist, radius bounds, error codes, and unknown-field behavior.
+- [ ] Define test fixtures as tests-only and ensure mock data cannot appear in live responses.
+- [ ] Create README, `.env.example`, `.gitignore`, CI, decision log, probe log, test-results template, and performance template.
+
+### Provider feasibility
+
+- [ ] Check official Google/Geoapify documentation and current terms.
+- [ ] Perform only minimal authorized provider probes.
+- [ ] Record endpoint, auth mode, status, fields, result count, timing, quota, terms, and decision without secrets or raw private payloads.
+- [ ] Verify geocoding for at least two Indian locations.
+- [ ] Verify nearby pharmacy/clinic coverage and supported fields.
+- [ ] Probe healthy/organic/wellness relevance without asserting unsupported certification.
+- [ ] Verify map key/style/attribution compatibility.
+- [ ] Select Google mode or Geoapify/MapLibre mode as one consistent response mode.
+- [ ] Mark unavailable credentials, quota, fields, or terms as `BLOCKED`/`UNKNOWN`; never substitute fabricated results.
+
+### Backend implementation
+
+- [ ] Add FastAPI application, lifespan-managed HTTPX client, settings, CORS, health, and capabilities routes.
+- [ ] Add strict Pydantic v2 schemas with extra-field rejection and bounded inputs.
+- [ ] Add safe request IDs and structured error envelopes.
+- [ ] Implement deterministic intent parsing and unsupported-query handling.
+- [ ] Implement manual geocoding, candidate selection, ambiguity handling, and GPS coordinate validation.
+- [ ] Implement provider adapter protocol and selected provider adapter.
+- [ ] Implement normalization, source-qualified IDs, optional-field preservation, and malformed-row isolation.
+- [ ] Implement radius filtering, permitted distance calculation, stable sorting, and bounded result count.
+- [ ] Implement weekly hours, overnight intervals, timezone, open-now, closed, and unknown logic.
+- [ ] Implement validated Google Maps listing/review and directions links.
+- [ ] Implement timeout, finite retry, concurrency bound, quota response, partial-data warnings, and provider failure handling.
+- [ ] Ensure no precise location, sensitive query, secret, raw provider error, or restricted content is logged or sent to an LLM.
+
+### Frontend implementation
+
+- [ ] Add typed API client matching the backend contract.
+- [ ] Add explicit GPS consent flow and working manual location fallback.
+- [ ] Add candidate selection for ambiguous locations.
+- [ ] Add natural-language query, category, radius, open-now, sort, and refresh controls.
+- [ ] Add one authoritative result state with request sequence guard and abort handling.
+- [ ] Add accessible idle, resolving, loading, empty, clarification, error, quota, partial, fallback, and map-unavailable states.
+- [ ] Add business cards with honest optional fields and source/retrieved-at labels.
+- [ ] Add interactive map with synchronized markers/list, fit-to-results, selection, attribution, and list-only recovery.
+- [ ] Add hours/details expansion, valid phone action, source listing/review link, and directions link.
+- [ ] Add responsive layouts for 360px, 768px, and 1440px.
+- [ ] Verify keyboard navigation, focus visibility, ARIA status updates, reduced motion, contrast, and 44px touch targets.
+- [ ] Confirm no decorative stock imagery, fake photos, fake metrics, raw HTML injection, or medical advice appears.
+
+### Test and validation execution
+
+- [ ] Run Python compile/import checks.
+- [ ] Run backend formatter/linter and resolve all actionable diagnostics.
+- [ ] Run backend unit and integration tests.
+- [ ] Run frontend formatter/linter and resolve all actionable diagnostics.
+- [ ] Run TypeScript `tsc --noEmit` and resolve all type errors.
+- [ ] Run frontend tests and Vite production build.
+- [ ] Run clean-install validation in a fresh Python environment and fresh Node install.
+- [ ] Test invalid coordinates, radius, category, query, and extra fields.
+- [ ] Test parser aliases, units, location phrases, conflicting intent, and medical-advice rejection.
+- [ ] Test GPS denial/timeout, ambiguous geocode, empty results, stale responses, and map failure.
+- [ ] Test duplicate IDs, same-name branches, malformed provider rows, missing optional fields, hours boundaries, overnight hours, and closed overrides.
+- [ ] Test timeout, 429, 403, malformed JSON, provider outage, and fallback behavior.
+- [ ] Run secret scan on source, Git diff, build output, logs, and bundles.
+- [ ] Inspect IDE diagnostics for the complete NearCare workspace and resolve implementation errors/warnings.
+
+### Measurement and release
+
+- [ ] Measure actual backend/provider/browser latency with sample size, cold/warm label, p50/p95, environment, commit, and error count.
+- [ ] Verify no automatic polling or accidental provider request per keystroke/map pan.
+- [ ] Verify provider quota-safe repeated searches and stop at limits.
+- [ ] Verify README Windows setup from a clean checkout.
+- [ ] Verify CI succeeds without real provider calls, secrets, billing, or TopicPulse dependencies.
+- [ ] Prepare Vercel/Render configuration only if authorized and terms/access are verified.
+- [ ] Verify deployed HTTPS, CORS, SPA direct routes, GPS permission, and unauthenticated access before claiming public URLs.
+- [ ] Complete `docs/TEST_RESULTS.md`, `docs/PERFORMANCE.md`, `docs/PROVIDER_PROBES.md`, and `docs/DECISIONS.md` with actual evidence.
+- [ ] Complete traceability mapping for every NearCare requirement.
+- [ ] Review Git status, ignored files, commit contents, and absence of secrets.
+- [ ] Produce the final handoff with implementation summary, setup commands, links, commit hash, test results, latency, limitations, blockers, and readiness score.
+
+### Final 10/10 gate
+
+- [ ] No known actionable IDE, syntax, type, lint, test, build, security, accessibility, or functional errors.
+- [ ] All feasible mandatory NearCare journeys verified with real data.
+- [ ] All external blockers explicitly documented and not misrepresented as passes.
+- [ ] All evidence is reproducible, dated, sanitized, and tied to an actual command or artifact.
+- [ ] NearCare is marked complete only after the automatic score-and-repair loop reaches 10/10 for all internally controllable areas.
+
 ## Initial status
 
 | Area | Status | Evidence |
