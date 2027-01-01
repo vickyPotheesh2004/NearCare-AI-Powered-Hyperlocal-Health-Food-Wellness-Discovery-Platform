@@ -8,7 +8,6 @@ tested, deployed, or created as a repository.
 ## Scope lock
 
 - Active product: NearCare — AI-Powered Hyperlocal Health, Food & Wellness Discovery Platform.
-- Excluded product: TopicPulse.
 - No TopicPulse repository, folder, code, tests, deployment, or documentation will be created or changed.
 - Build work is paused until the user explicitly says to start.
 - No publishing, billing activation, destructive Git operation, or external account action will happen without authorization.
