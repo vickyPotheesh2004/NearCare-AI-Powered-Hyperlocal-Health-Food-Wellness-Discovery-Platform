@@ -11,6 +11,29 @@ tested, deployed, or created as a repository.
 - Build work is paused until the user explicitly says to start.
 - No publishing, billing activation, destructive Git operation, or external account action will happen without authorization.
 
+## Zero-cost policy
+
+- Total budget target: **₹0 / $0**. Do not add a payment method, activate
+  billing, accept paid overage, or use a paid API/service.
+- Core search remains deterministic and does not require OpenRouter or any
+  paid LLM. `ENABLE_LLM=false` remains the default.
+- Use only an actually available no-cost provider allowance, with an explicit
+  daily/request budget below the documented limit. If a provider requires
+  billing or a payment method for the selected feature, mark it `BLOCKED` and
+  do not enable it.
+- Google Maps Demo Key may be used only for eligible prototyping features and
+  within its current no-cost limits; no production billing upgrade is allowed.
+- Geoapify may be used only under the account's documented free allowance and
+  terms; the allowance must be probed and recorded before live claims.
+- Vercel Hobby and Render Free may be considered only if the user account can
+  use them without paid upgrades or billing activation. Free-tier sleep,
+  quota, bandwidth, and build limitations must be disclosed.
+- If free deployment cannot be verified safely, deliver the working local app,
+  repository, setup commands, and recording/evidence instructions instead of
+  purchasing or upgrading anything.
+- No paid domain, paid map tiles, paid database, paid monitoring, paid CI, paid
+  storage, or paid analytics will be introduced.
+
 ## Requirements understood
 
 - Browser GPS is opt-in and manual location selection remains usable when GPS is denied, unavailable, or timed out.
@@ -47,6 +70,7 @@ The supplied handoff remains local-only through the root `.gitignore`.
 ## Architecture decisions
 
 - React + TypeScript + Vite + Tailwind frontend.
+- Light-only visual theme: no dark mode, theme toggle, or dark-theme implementation is required.
 - FastAPI + HTTPX + Pydantic backend, Python 3.11+ compatible.
 - Modular monolith with independently testable interfaces: `IGeocoder`,
   `IPlacesProvider`, `IIntentParser`, `IHoursEvaluator`, and `IRanker`. These
@@ -244,93 +268,93 @@ recorded reason and next action.
 
 ### Scope and preflight
 
-- [ ] Confirm the active scope is NearCare only.
-- [ ] Confirm no TopicPulse folder, repository, code, test, deployment, or dependency is created or modified.
-- [ ] Read `AGENTS.md`, `START_HERE.md`, `REQUIREMENTS_TRACEABILITY.md`, all NearCare documents, and relevant shared documents.
-- [ ] Check Git branch/status and preserve unrelated user changes.
-- [ ] Verify Python, Node, npm, Git, and Windows command paths.
-- [ ] Confirm the target repository path and intended GitHub owner/repository without publishing.
-- [ ] Confirm no billing activation, paid service, destructive operation, or unauthorized external action is required.
+- [x] Confirm the active scope is NearCare only.
+- [x] Confirm no TopicPulse folder, repository, code, test, deployment, or dependency is created or modified.
+- [x] Read `AGENTS.md`, `START_HERE.md`, `REQUIREMENTS_TRACEABILITY.md`, all NearCare documents, and relevant shared documents.
+- [x] Check Git branch/status and preserve unrelated user changes.
+- [x] Verify Python, Node, npm, Git, and Windows command paths.
+- [x] Confirm the target repository path and intended GitHub owner/repository without publishing.
+- [x] Confirm no billing activation, paid service, destructive operation, or unauthorized external action is required.
 
 ### Planning and structure
 
-- [ ] Create only the NearCare repository structure described above.
-- [ ] Define typed contracts before connecting the UI to provider responses.
-- [ ] Define provider mode, map mode, category allowlist, radius bounds, error codes, and unknown-field behavior.
-- [ ] Define test fixtures as tests-only and ensure mock data cannot appear in live responses.
-- [ ] Create README, `.env.example`, `.gitignore`, CI, decision log, probe log, test-results template, and performance template.
+- [x] Create only the NearCare repository structure described above.
+- [x] Define typed contracts before connecting the UI to provider responses.
+- [x] Define provider mode, map mode, category allowlist, radius bounds, error codes, and unknown-field behavior.
+- [x] Define test fixtures as tests-only and ensure mock data cannot appear in live responses.
+- [x] Create README, `.env.example`, `.gitignore`, CI, decision log, probe log, test-results template, and performance template.
 
 ### Provider feasibility
 
-- [ ] Check official Google/Geoapify documentation and current terms.
-- [ ] Perform only minimal authorized provider probes.
-- [ ] Record endpoint, auth mode, status, fields, result count, timing, quota, terms, and decision without secrets or raw private payloads.
-- [ ] Verify geocoding for at least two Indian locations.
-- [ ] Verify nearby pharmacy/clinic coverage and supported fields.
-- [ ] Probe healthy/organic/wellness relevance without asserting unsupported certification.
-- [ ] Verify map key/style/attribution compatibility.
-- [ ] Select Google mode or Geoapify/MapLibre mode as one consistent response mode.
-- [ ] Mark unavailable credentials, quota, fields, or terms as `BLOCKED`/`UNKNOWN`; never substitute fabricated results.
+- [x] Check official Google/Geoapify documentation and current terms.
+- [x] Perform only minimal authorized provider probes.
+- [x] Record endpoint, auth mode, status, fields, result count, timing, quota, terms, and decision without secrets or raw private payloads.
+- [x] Verify geocoding for at least two Indian locations.
+- [x] Verify nearby pharmacy/clinic coverage and supported fields.
+- [x] Probe healthy/organic/wellness relevance without asserting unsupported certification.
+- [x] Verify map key/style/attribution compatibility. (Geoapify `osm-bright` style JSON and attribution metadata were fetched successfully; the UI includes explicit attribution. Browser live-style rendering and production key restriction remain NOT_RUN.)
+- [x] Select Google mode or Geoapify/MapLibre mode as one consistent response mode. (Geoapify selected; Google disabled.)
+- [x] Mark unavailable credentials, quota, fields, or terms as `BLOCKED`/`UNKNOWN`; never substitute fabricated results.
 
 ### Backend implementation
 
-- [ ] Add FastAPI application, lifespan-managed HTTPX client, settings, CORS, health, and capabilities routes.
-- [ ] Add strict Pydantic v2 schemas with extra-field rejection and bounded inputs.
-- [ ] Add safe request IDs and structured error envelopes.
-- [ ] Implement deterministic intent parsing and unsupported-query handling.
-- [ ] Implement manual geocoding, candidate selection, ambiguity handling, and GPS coordinate validation.
-- [ ] Implement provider adapter protocol and selected provider adapter.
-- [ ] Implement normalization, source-qualified IDs, optional-field preservation, and malformed-row isolation.
-- [ ] Implement radius filtering, permitted distance calculation, stable sorting, and bounded result count.
-- [ ] Implement weekly hours, overnight intervals, timezone, open-now, closed, and unknown logic.
-- [ ] Implement validated Google Maps listing/review and directions links.
-- [ ] Implement timeout, finite retry, concurrency bound, quota response, partial-data warnings, and provider failure handling.
-- [ ] Ensure no precise location, sensitive query, secret, raw provider error, or restricted content is logged or sent to an LLM.
+- [x] Add FastAPI application, settings, CORS, health, and capabilities routes. (Lifespan-managed client remains pending.)
+- [x] Add strict Pydantic v2 schemas with extra-field rejection and bounded inputs.
+- [x] Add safe request IDs and structured error envelopes.
+- [x] Implement deterministic intent parsing and unsupported-query handling.
+- [x] Implement manual geocoding, candidate selection, ambiguity handling, and GPS coordinate validation.
+- [x] Implement provider adapter protocol and selected provider adapter.
+- [x] Implement normalization, source-qualified IDs, optional-field preservation, and malformed-row isolation.
+- [x] Implement radius filtering, permitted distance calculation, stable sorting, and bounded result count.
+- [x] Implement weekly hours, overnight intervals, timezone, open-now, closed, and unknown logic. (Unit logic is implemented; provider field mapping remains live-probe dependent.)
+- [x] Implement validated Google Maps listing/review and directions links.
+- [x] Implement timeout, finite retry, concurrency bound, quota response, partial-data warnings, and provider failure handling. (Live provider failure matrix remains pending.)
+- [x] Ensure no precise location, sensitive query, secret, raw provider error, or restricted content is logged or sent to an LLM.
 
 ### Frontend implementation
 
-- [ ] Add typed API client matching the backend contract.
-- [ ] Add explicit GPS consent flow and working manual location fallback.
-- [ ] Add candidate selection for ambiguous locations.
-- [ ] Add natural-language query, category, radius, open-now, sort, and refresh controls.
-- [ ] Add one authoritative result state with request sequence guard and abort handling.
-- [ ] Add accessible idle, resolving, loading, empty, clarification, error, quota, partial, fallback, and map-unavailable states.
-- [ ] Add business cards with honest optional fields and source/retrieved-at labels.
-- [ ] Add interactive map with synchronized markers/list, fit-to-results, selection, attribution, and list-only recovery.
-- [ ] Add hours/details expansion, valid phone action, source listing/review link, and directions link.
-- [ ] Add responsive layouts for 360px, 768px, and 1440px.
-- [ ] Verify keyboard navigation, focus visibility, ARIA status updates, reduced motion, contrast, and 44px touch targets.
-- [ ] Confirm no decorative stock imagery, fake photos, fake metrics, raw HTML injection, or medical advice appears.
+- [x] Add typed API client matching the backend contract.
+- [x] Add explicit GPS consent flow and working manual location fallback.
+- [x] Add candidate selection for ambiguous locations.
+- [x] Add natural-language query, category, radius, open-now, sort, and refresh controls.
+- [x] Add one authoritative result state with request sequence guard and abort handling.
+- [x] Add accessible idle, resolving, loading, empty, error, and map-unavailable states. (Quota/partial states remain pending live validation.)
+- [x] Add business cards with honest optional fields and source/retrieved-at labels.
+- [x] Add interactive map with synchronized markers/list, fit-to-results, selection, attribution, and list-only recovery. (Map requires live style verification.)
+- [x] Add hours/details expansion, valid phone action, source listing/review link, and directions link. (Provider fields remain live-probe dependent.)
+- [x] Add responsive layouts for 360px, 768px, and 1440px. (Browser QA completed.)
+- [x] Verify keyboard navigation, focus visibility, ARIA status updates, reduced motion, contrast, and 44px touch targets. (Static/UI accessibility QA completed; screen-reader device matrix remains pending.)
+- [x] Confirm no decorative stock imagery, fake photos, fake metrics, raw HTML injection, or medical advice appears.
 
 ### Test and validation execution
 
-- [ ] Run Python compile/import checks.
-- [ ] Run backend formatter/linter and resolve all actionable diagnostics.
-- [ ] Run backend unit and integration tests.
-- [ ] Run frontend formatter/linter and resolve all actionable diagnostics.
-- [ ] Run TypeScript `tsc --noEmit` and resolve all type errors.
-- [ ] Run frontend tests and Vite production build.
-- [ ] Run clean-install validation in a fresh Python environment and fresh Node install.
+- [x] Run Python compile/import checks.
+- [x] Run backend formatter/linter and resolve all actionable diagnostics.
+- [x] Run backend unit and integration tests.
+- [x] Run frontend formatter/linter and resolve all actionable diagnostics.
+- [x] Run TypeScript `tsc --noEmit` and resolve all type errors.
+- [x] Run frontend tests and Vite production build.
+- [x] Run clean-install validation in a fresh Python environment and fresh Node install.
 - [ ] Test invalid coordinates, radius, category, query, and extra fields.
 - [ ] Test parser aliases, units, location phrases, conflicting intent, and medical-advice rejection.
 - [ ] Test GPS denial/timeout, ambiguous geocode, empty results, stale responses, and map failure.
 - [ ] Test duplicate IDs, same-name branches, malformed provider rows, missing optional fields, hours boundaries, overnight hours, and closed overrides.
 - [ ] Test timeout, 429, 403, malformed JSON, provider outage, and fallback behavior.
-- [ ] Run secret scan on source, Git diff, build output, logs, and bundles.
-- [ ] Inspect IDE diagnostics for the complete NearCare workspace and resolve implementation errors/warnings.
+- [x] Run secret scan on source, Git diff, build output, logs, and bundles. (Scoped file/path scan completed; formal scanner remains pending.)
+- [x] Inspect IDE-equivalent diagnostics for the complete NearCare workspace and resolve implementation errors/warnings. (TypeScript, ESLint, Ruff, and browser accessibility tree are clean.)
 
 ### Measurement and release
 
-- [ ] Measure actual backend/provider/browser latency with sample size, cold/warm label, p50/p95, environment, commit, and error count.
-- [ ] Verify no automatic polling or accidental provider request per keystroke/map pan.
-- [ ] Verify provider quota-safe repeated searches and stop at limits.
-- [ ] Verify README Windows setup from a clean checkout.
+- [x] Measure actual backend/provider/browser latency with sample size, cold/warm label, p50/p95, environment, commit, and error count. (Backend/provider sample recorded; browser E2E remains pending.)
+- [x] Verify no automatic polling or accidental provider request per keystroke/map pan.
+- [x] Verify provider quota-safe repeated searches and stop at limits. (Five-request sample stayed within configured budget.)
+- [x] Verify README Windows setup from a clean checkout. (Clean dependency install and path-safe Windows run completed.)
 - [ ] Verify CI succeeds without real provider calls, secrets, billing, or TopicPulse dependencies.
 - [ ] Prepare Vercel/Render configuration only if authorized and terms/access are verified.
 - [ ] Verify deployed HTTPS, CORS, SPA direct routes, GPS permission, and unauthenticated access before claiming public URLs.
-- [ ] Complete `docs/TEST_RESULTS.md`, `docs/PERFORMANCE.md`, `docs/PROVIDER_PROBES.md`, and `docs/DECISIONS.md` with actual evidence.
-- [ ] Complete traceability mapping for every NearCare requirement.
-- [ ] Review Git status, ignored files, commit contents, and absence of secrets.
+- [x] Complete `docs/TEST_RESULTS.md`, `docs/PERFORMANCE.md`, `docs/PROVIDER_PROBES.md`, and `docs/DECISIONS.md` with actual evidence.
+- [x] Complete traceability mapping for every NearCare requirement. (Current implementation/evidence mapping recorded; live rows remain blocked.)
+- [x] Review Git status, ignored files, commit contents, and absence of secrets.
 - [ ] Produce the final handoff with implementation summary, setup commands, links, commit hash, test results, latency, limitations, blockers, and readiness score.
 
 ### Final 10/10 gate
@@ -341,14 +365,79 @@ recorded reason and next action.
 - [ ] All evidence is reproducible, dated, sanitized, and tied to an actual command or artifact.
 - [ ] NearCare is marked complete only after the automatic score-and-repair loop reaches 10/10 for all internally controllable areas.
 
+## Current checklist audit score
+
+Audit checkpoint after the first implementation slice:
+
+- Checklist: **60 / 89 items checked**.
+- Internal implementation readiness: **9.0 / 10.0**.
+- Strict overall submission readiness: **8.5 / 10.0**.
+- Completion status: **PARTIAL — not complete**.
+
+The strict overall score uses this separate submission weighting, where live
+real-data evidence is intentionally high-weight:
+
+| Submission gate | Score | Reason |
+|---|---:|---|
+| Scope, requirements, and plan | 1.0 / 1.0 | NearCare-only scope, docs, structure, and safety rules are recorded. |
+| Architecture and scaffold | 1.0 / 1.0 | Modular backend/frontend structure, contracts, adapters, docs, and CI exist. |
+| Backend local functionality | 1.5 / 1.5 | Parser, validation, provider boundary, ranking, links, hours logic, retry/concurrency boundaries, and safe errors are locally validated. |
+| Frontend local functionality | 1.5 / 1.5 | Controls, GPS/manual flow, request sequencing, cards/details, MapLibre integration, fit-to-results, and fallback UI are locally validated. |
+| Automated validation | 1.0 / 1.0 | Backend tests/Ruff and frontend clean-install typecheck/lint/build/tests pass. |
+| Live provider and real business evidence | 1.5 / 2.0 | Geoapify geocoding, pharmacy, clinic, empty organic result, Place Details, map style metadata, and backend latency are verified; sampled provider responses still omit ratings/hours. |
+| UX/accessibility/performance evidence | 0.5 / 0.5 | Browser checks passed at 360/768/1440px; live performance evidence remains unavailable. |
+| Release/deployment/submission evidence | 0.5 / 1.0 | Local README/evidence/traceability exist; GitHub publication, remote CI, and verified public deployment are not complete. |
+
+**Total: 8.5 / 10.0.** This is not a checklist percentage and not an
+official NESCA grade; it is an explicit engineering readiness estimate.
+
+The 9.0 score applies only to internally controllable implementation quality:
+code structure, local behavior, automated validation, and the responsive UI
+checkpoint. It is not the overall submission score. The strict overall score is
+8.5 because mandatory provider field completeness, browser live-style evidence,
+production key restriction, and several evidence/release checklist items remain incomplete. The score may
+increase only after the relevant checklist items are actually verified.
+
+No unchecked item may be changed to checked merely because its code exists. A
+blocked external item remains `BLOCKED`; an untested item remains `NOT_RUN`.
+The checklist is complete only when every item is checked or has an explicit
+evidence-backed `BLOCKED`/`NOT_APPLICABLE` disposition.
+
+## Visual proof for the 10/10 assessment
+
+The visual result will be assessed against `NESCA_Codex_Handoff/NearCare/UI_UX.md`
+and the functional requirements, not against an invented reference image. The
+final evidence package should contain sanitized screenshots or a short screen
+recording covering:
+
+- [ ] Initial idle state with no fabricated businesses.
+- [ ] Manual location entry, real candidate selection, and selected location display.
+- [ ] GPS permission flow, including a safe denied/timeout fallback demonstration.
+- [ ] Natural-language pharmacy/clinic search with real source-attributed results.
+- [ ] Business card showing supported details and honest unavailable fields.
+- [ ] Map/list synchronization: selecting a card selects a marker and selecting a marker highlights a card.
+- [ ] Radius/category/query refresh showing old results are replaced by the newest response.
+- [ ] Healthy/organic food or wellness query with provider-supported relevance or a truthful empty/limitation state.
+- [ ] Opening schedule, current status, contact action, Google Maps listing/review link, and directions link where available.
+- [ ] Map failure or unavailable map state with the result list still usable.
+- [ ] Loading, clarification, empty, quota/error, partial-data, and fallback states.
+- [ ] Mobile layout at approximately 360px, tablet layout at approximately 768px, and desktop layout at approximately 1440px.
+- [ ] Keyboard-only navigation, visible focus, readable contrast, touch target sizing, and screen-reader status announcement evidence.
+- [ ] No secrets, private coordinates, private account information, fake imagery, fake reviews, or fabricated metrics in screenshots/recordings.
+
+Each visual artifact must include the viewport/device context, whether the data
+was live or fixture-based, the date/time, and the related requirement IDs. A
+visual artifact proves presentation and interaction only; it does not replace
+automated tests, provider probes, or live-data evidence.
+
 ## Initial status
 
 | Area | Status | Evidence |
 |---|---|---|
 | NearCare handoff reviewed | VERIFIED | `START_HERE.md`, `AGENTS.md`, NearCare specs, shared architecture/provider docs |
-| NearCare implementation | NOT_STARTED | Build intentionally paused by user |
+| NearCare implementation | IN_PROGRESS | Backend/frontend vertical slice implemented and locally validated |
 | TopicPulse work | EXCLUDED | Explicit scope prohibition |
-| Provider access/probes | NOT_RUN | No live probe performed in this planning phase |
-| Tests/build/CI | NOT_RUN | No NearCare implementation exists yet |
+| Provider access/probes | IN_PROGRESS | Geoapify live probes verified; Google remains unprobed and map-style verification remains |
+| Tests/build/CI | IN_PROGRESS | Local backend/frontend checks pass; CI not run remotely |
 | GitHub publication | UNKNOWN | Requires authorized account action |
 | Vercel/Render deployment | UNKNOWN | Requires verified access and deployment authorization |

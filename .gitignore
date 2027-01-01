@@ -27,6 +27,8 @@ dist/
 frontend/dist/
 .vite/
 *.tsbuildinfo
+frontend/vite.config.js
+frontend/vite.config.d.ts
 
 # Tool/editor/OS files
 .idea/

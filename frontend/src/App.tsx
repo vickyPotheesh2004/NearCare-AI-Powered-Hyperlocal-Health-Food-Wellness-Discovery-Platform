@@ -1,0 +1,96 @@
+import { useEffect, useRef, useState } from 'react';
+import { Crosshair, ExternalLink, LoaderCircle, MapPin, Navigation, Phone, Search, ShieldCheck } from 'lucide-react';
+import { getPlaceDetails, locationFromCandidate, resolveLocation, searchBusinesses } from './api';
+import MapView from './MapView';
+import type { Candidate, Category, LocationInput, Place, SearchResponse } from './types';
+
+const categories: Array<{ value: Category; label: string }> = [
+  { value: 'pharmacy', label: 'Pharmacies' }, { value: 'clinic', label: 'Clinics' }, { value: 'hospital', label: 'Hospitals' },
+  { value: 'healthy_food', label: 'Healthy food' }, { value: 'organic_store', label: 'Organic stores' }, { value: 'wellness', label: 'Wellness' },
+];
+
+function formatDistance(distance?: number | null) { return distance == null ? 'Distance unavailable' : `${(distance / 1000).toFixed(1)} km away`; }
+function formatTime(value: string) { return new Date(value).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }); }
+
+export default function App() {
+  const [locationText, setLocationText] = useState('');
+  const [location, setLocation] = useState<LocationInput | null>(null);
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [query, setQuery] = useState('pharmacies within 2 km');
+  const [category, setCategory] = useState<Category | null>(null);
+  const [radius, setRadius] = useState<number | null>(null);
+  const [openNow, setOpenNow] = useState(false);
+  const [sort, setSort] = useState<'nearest' | 'relevance' | 'rating'>('nearest');
+  const [result, setResult] = useState<SearchResponse | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [status, setStatus] = useState<'idle' | 'locating' | 'resolving' | 'loading' | 'error'>('idle');
+  const [message, setMessage] = useState('Choose a location to discover nearby places.');
+  const [activeView, setActiveView] = useState<'list' | 'map'>('list');
+  const sequence = useRef(0);
+  const controller = useRef<AbortController | null>(null);
+
+  const chooseCandidate = (candidate: Candidate) => { setLocation(locationFromCandidate(candidate)); setLocationText(candidate.label); setCandidates([]); };
+
+  const resolve = async () => {
+    if (locationText.trim().length < 2) { setMessage('Enter a city, neighbourhood, or address first.'); setStatus('error'); return; }
+    setStatus('resolving'); setMessage('Finding matching locations…');
+    try { const response = await resolveLocation(locationText.trim()); setCandidates(response.candidates); setStatus('idle'); setMessage(response.candidates.length ? 'Select a location to continue.' : 'No matching location found. Try a broader place name.'); }
+    catch (error) { setStatus('error'); setMessage(error instanceof Error ? error.message : 'Location lookup failed.'); }
+  };
+
+  const useGps = () => {
+    if (!navigator.geolocation) { setMessage('GPS is unavailable in this browser. Use manual location instead.'); setStatus('error'); return; }
+    setStatus('locating'); setMessage('Waiting for your location permission…');
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => { setLocation({ latitude: coords.latitude, longitude: coords.longitude, label: 'Your current location' }); setLocationText('Your current location'); setStatus('idle'); setMessage('Location ready. Search when you are ready.'); },
+      () => { setStatus('error'); setMessage('GPS was unavailable or denied. Manual location is still available.'); },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
+    );
+  };
+
+  const search = async () => {
+    if (!location) { setStatus('error'); setMessage('Choose a location or use GPS before searching.'); return; }
+    controller.current?.abort(); const current = ++sequence.current; controller.current = new AbortController(); setStatus('loading'); setMessage('Searching live providers…');
+    try {
+      const response = await searchBusinesses({ query, location, category, radius_m: radius, open_now: openNow, sort, limit: 20 }, controller.current.signal);
+      if (current !== sequence.current) return; setResult(response); setSelectedId(response.places[0]?.id ?? null); setStatus('idle'); setMessage(response.places.length ? `${response.places.length} live places found.` : 'No places matched. Try a wider radius or another category.');
+    } catch (error) { if (error instanceof DOMException && error.name === 'AbortError') return; setStatus('error'); setMessage(error instanceof Error ? error.message : 'Search failed.'); }
+  };
+
+  useEffect(() => { if (location && (category || radius || openNow || sort !== 'nearest')) void search(); }, [category, radius, openNow, sort]);
+
+  return <div className="app-shell">
+    <header className="topbar"><div className="brand"><div className="brand-mark"><MapPin size={20} /></div><span>NearCare</span></div><span className="topbar-note">Nearby care, food & wellness</span><a href="#about">About & privacy</a></header>
+    <main className="main-content">
+      <section className="hero"><div><p className="eyebrow">LIVE LOCAL DISCOVERY</p><h1>Find places that fit your day.</h1><p className="hero-copy">Search nearby healthcare, pharmacies, food and wellness businesses using real provider data.</p></div><div className="privacy-note"><ShieldCheck size={18} /><span>Location is used only for your search.</span></div></section>
+      <section className="search-panel" aria-label="NearCare search">
+        <div className="location-row"><label className="input-group"><span>Where are you?</span><input value={locationText} onChange={(event) => setLocationText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void resolve(); }} placeholder="Neighbourhood or city" aria-label="Location" /><button className="text-button" onClick={useGps} type="button"><Crosshair size={16} /> Use my location</button></label><button className="secondary-button" onClick={() => void resolve()} disabled={status === 'resolving'} type="button">{status === 'resolving' ? <LoaderCircle className="spin" size={16} /> : <Search size={16} />} Find location</button></div>
+        {candidates.length > 0 && <div className="candidate-list" role="listbox" aria-label="Location candidates">{candidates.map((candidate) => <button key={candidate.candidate_id} className="candidate" onClick={() => chooseCandidate(candidate)} type="button"><MapPin size={16} /><span>{candidate.label}</span></button>)}</div>}
+        <div className="query-row"><label className="query-input"><Search size={18} /><input value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void search(); }} placeholder="Try ‘clinics near me’" aria-label="Business search" /><button className="primary-button" onClick={() => void search()} type="button">Search</button></label></div>
+        <div className="control-row"><div className="chips" aria-label="Categories">{categories.map((item) => <button key={item.value} type="button" className={`chip ${category === item.value ? 'active' : ''}`} onClick={() => setCategory(category === item.value ? null : item.value)}>{item.label}</button>)}</div><label className="compact-control">Radius<select value={radius ?? ''} onChange={(event) => setRadius(event.target.value ? Number(event.target.value) : null)}><option value="">From query</option><option value="1000">1 km</option><option value="2000">2 km</option><option value="5000">5 km</option><option value="10000">10 km</option></select></label><label className="compact-control">Sort<select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}><option value="nearest">Nearest</option><option value="relevance">Relevance</option><option value="rating">Rating</option></select></label><label className="check-control"><input type="checkbox" checked={openNow} onChange={(event) => setOpenNow(event.target.checked)} /> Open now</label></div>
+      </section>
+      <div className="status-line" role="status" aria-live="polite"><span className={status === 'error' ? 'status-error' : ''}>{status === 'loading' || status === 'resolving' || status === 'locating' ? <LoaderCircle className="spin" size={16} /> : <span className="status-dot" />}{message}</span>{result && <span>Last fetched {formatTime(result.retrieved_at)}</span>}</div>
+      <div className="view-toggle"><button className={activeView === 'list' ? 'active' : ''} onClick={() => setActiveView('list')} type="button">List</button><button className={activeView === 'map' ? 'active' : ''} onClick={() => setActiveView('map')} type="button">Map</button></div>
+      <section className="results-layout">
+        <div className={`results-pane ${activeView === 'map' ? 'mobile-hidden' : ''}`}><div className="results-header"><div><p className="eyebrow">NEARBY RESULTS</p><h2>{result?.places.length ?? 0} places</h2></div>{result && <span className="source-badge">Source: {result.source}</span>}</div>{result?.warnings.map((warning) => <div className="warning" key={warning}>{warning}</div>)}{!result && status === 'idle' && <div className="empty-state"><MapPin size={28} /><h3>Your next place is nearby.</h3><p>Choose a location, then search for a pharmacy, clinic, healthy food, or wellness business.</p></div>}{result?.places.map((place) => <PlaceCard key={place.id} place={place} selected={selectedId === place.id} onSelect={() => setSelectedId(place.id)} />)}{result && result.places.length === 0 && <div className="empty-state"><Search size={28} /><h3>No matching places</h3><p>Try a wider radius, another category, or a nearby neighbourhood.</p></div>}</div>
+        <div className={`map-pane ${activeView === 'list' ? 'mobile-hidden' : ''}`}><MapView places={result?.places ?? []} selectedId={selectedId} onSelect={(id) => { setSelectedId(id); setActiveView('list'); }} /></div>
+      </section>
+    </main>
+    <footer id="about"><span>NearCare uses provider-supported information only. Missing details stay unknown.</span><span>Built for responsible local discovery.</span></footer>
+  </div>;
+}
+
+function PlaceCard({ place, selected, onSelect }: { place: Place; selected: boolean; onSelect: () => void }) {
+  const [expanded, setExpanded] = useState(false);
+  const [details, setDetails] = useState<Pick<Place, 'weekly_hours' | 'phone' | 'website' | 'rating' | 'rating_count'> | null>(null);
+  const [detailsLoading, setDetailsLoading] = useState(false);
+  const loadDetails = async () => {
+    if (details) { setExpanded((value) => !value); return; }
+    setDetailsLoading(true);
+    try { setDetails(await getPlaceDetails(place.source, place.provider_id)); setExpanded(true); }
+    catch { setDetails({ weekly_hours: null, phone: null, website: null, rating: null, rating_count: null }); setExpanded(true); }
+    finally { setDetailsLoading(false); }
+  };
+  const shownDetails = details ?? place;
+  return <article className={`place-card ${selected ? 'selected' : ''}`} onClick={onSelect}><div className="card-top"><div><p className="category-label">{place.category?.replaceAll('_', ' ') ?? 'Nearby business'}</p><h3>{place.name}</h3></div><span className="distance">{formatDistance(place.distance_m)}</span></div><p className="address">{place.address ?? 'Address unavailable'}</p><div className="metadata"><span className={`open-status ${place.opening_status}`}>{place.opening_status === 'unknown' ? 'Hours unavailable' : place.opening_status}</span><span>{place.rating == null ? 'Rating unavailable' : `★ ${place.rating.toFixed(1)}${place.rating_count ? ` (${place.rating_count})` : ''}`}</span></div>{expanded && <div className="details-panel"><p><strong>Provider details</strong></p>{shownDetails.weekly_hours?.length ? shownDetails.weekly_hours.map((day) => <div key={day.day} className="hours-row"><span>{['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][day.day]}</span><span>{day.intervals.length ? day.intervals.map((interval) => `${interval.open}–${interval.close}`).join(', ') : 'Unknown'}</span></div>) : <p className="muted">Hours unavailable from this source.</p>}{shownDetails.website && <a href={shownDetails.website} target="_blank" rel="noreferrer">Official website</a>}</div>}<div className="card-actions"><button className="details-button" type="button" onClick={(event) => { event.stopPropagation(); void loadDetails(); }}>{detailsLoading ? 'Loading…' : expanded ? 'Hide details' : 'View details'}</button>{place.directions_url && <a href={place.directions_url} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()}><Navigation size={15} /> Directions</a>}{place.maps_url && <a href={place.maps_url} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()}><ExternalLink size={15} /> View on Google Maps</a>}{place.phone && <a href={`tel:${place.phone}`} onClick={(event) => event.stopPropagation()}><Phone size={15} /> Call</a>}</div></article>;
+}
