@@ -6,11 +6,11 @@ configuration and never enables fixture data as live results.
 
 ## Current status
 
-The application is scaffolded with a working FastAPI contract, deterministic
-intent parser, Geoapify adapter, typed React UI, responsive result states, and
-tests. Live provider search remains unavailable until an authorized provider
-key is placed in the local environment. Google mode remains gated until its
-field mask and key are explicitly probed.
+The application includes a FastAPI contract, deterministic intent parser,
+Geoapify adapter, server-side reverse geocoding, strict provider-category
+filtering, typed React UI, bounded map/results layout, map error recovery, and
+tests. Live provider search requires an authorized server-side provider key.
+Google mode remains gated until its field mask and key are explicitly probed.
 
 ## Structure
 
@@ -85,6 +85,21 @@ Backend keys remain server-side. `VITE_*` values are public browser settings;
 never put REST or OpenRouter secrets in them.
 
 See `.env.example` for the complete variable-name list.
+
+## Production repair notes
+
+- GPS coordinates are used immediately for search; the location input is then
+  replaced asynchronously with the provider-returned reverse-geocoded address.
+- Pharmacy results are shown only when Geoapify metadata verifies
+  `healthcare.pharmacy`; unsupported provider rows are excluded with a warning.
+- The results panel scrolls independently from the bounded map panel.
+- Map style failures show a retry state and never hide the live result list.
+- Request logs contain method, path, status, duration, and a request ID only;
+  they do not contain provider keys, request bodies, precise coordinates, or
+  raw provider payloads.
+
+See `docs/PRODUCTION_FIX_REPORT.md` and `docs/PRODUCTION_VALIDATION.md` for
+the evidence and remaining deployment checks.
 
 ## Honest limitations in this checkpoint
 

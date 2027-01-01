@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Crosshair, ExternalLink, LoaderCircle, MapPin, Navigation, Phone, Search, ShieldCheck } from 'lucide-react';
-import { getPlaceDetails, locationFromCandidate, resolveLocation, searchBusinesses } from './api';
-import MapView from './MapView';
+import { getPlaceDetails, locationFromCandidate, resolveLocation, reverseGeocode, searchBusinesses } from './api';
 import type { Candidate, Category, LocationInput, Place, SearchResponse } from './types';
+
+const MapView = lazy(() => import('./MapView'));
 
 const categories: Array<{ value: Category; label: string }> = [
   { value: 'pharmacy', label: 'Pharmacies' }, { value: 'clinic', label: 'Clinics' }, { value: 'hospital', label: 'Hospitals' },
@@ -28,6 +29,8 @@ export default function App() {
   const [activeView, setActiveView] = useState<'list' | 'map'>('list');
   const sequence = useRef(0);
   const controller = useRef<AbortController | null>(null);
+  const reverseController = useRef<AbortController | null>(null);
+  const locationSequence = useRef(0);
 
   const chooseCandidate = (candidate: Candidate) => { setLocation(locationFromCandidate(candidate)); setLocationText(candidate.label); setCandidates([]); };
 
@@ -42,7 +45,30 @@ export default function App() {
     if (!navigator.geolocation) { setMessage('GPS is unavailable in this browser. Use manual location instead.'); setStatus('error'); return; }
     setStatus('locating'); setMessage('Waiting for your location permission…');
     navigator.geolocation.getCurrentPosition(
-      ({ coords }) => { setLocation({ latitude: coords.latitude, longitude: coords.longitude, label: 'Your current location' }); setLocationText('Your current location'); setStatus('idle'); setMessage('Location ready. Search when you are ready.'); },
+      ({ coords }) => {
+        const current = ++locationSequence.current;
+        reverseController.current?.abort();
+        setLocation({ latitude: coords.latitude, longitude: coords.longitude, label: 'Current location (address resolving)' });
+        setLocationText('Resolving current location…');
+        setStatus('resolving');
+        setMessage('Resolving your current address…');
+        reverseController.current = new AbortController();
+        void reverseGeocode(coords.latitude, coords.longitude, reverseController.current.signal).then((address) => {
+          if (current !== locationSequence.current) return;
+          const label = address.formatted_address || [address.locality, address.city, address.state].filter(Boolean).join(', ') || 'Current location (address unavailable)';
+          setLocation((value) => value ? { ...value, label } : value);
+          setLocationText(label);
+          setStatus('idle');
+          setMessage(address.formatted_address ? 'Location ready. Search when you are ready.' : 'Location ready; the provider did not return a full address.');
+        }).catch((error) => {
+          if (error instanceof DOMException && error.name === 'AbortError') return;
+          if (current !== locationSequence.current) return;
+          setLocationText('Current location (address unavailable)');
+          setLocation((value) => value ? { ...value, label: 'Current location (address unavailable)' } : value);
+          setStatus('idle');
+          setMessage('Location ready; address lookup was unavailable. Search can continue.');
+        });
+      },
       () => { setStatus('error'); setMessage('GPS was unavailable or denied. Manual location is still available.'); },
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
     );
@@ -64,7 +90,7 @@ export default function App() {
     <main className="main-content">
       <section className="hero"><div><p className="eyebrow">LIVE LOCAL DISCOVERY</p><h1>Find places that fit your day.</h1><p className="hero-copy">Search nearby healthcare, pharmacies, food and wellness businesses using real provider data.</p></div><div className="privacy-note"><ShieldCheck size={18} /><span>Location is used only for your search.</span></div></section>
       <section className="search-panel" aria-label="NearCare search">
-        <div className="location-row"><label className="input-group"><span>Where are you?</span><input value={locationText} onChange={(event) => setLocationText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void resolve(); }} placeholder="Neighbourhood or city" aria-label="Location" /><button className="text-button" onClick={useGps} type="button"><Crosshair size={16} /> Use my location</button></label><button className="secondary-button" onClick={() => void resolve()} disabled={status === 'resolving'} type="button">{status === 'resolving' ? <LoaderCircle className="spin" size={16} /> : <Search size={16} />} Find location</button></div>
+        <div className="location-row"><label className="input-group"><span>Where are you?</span><input value={locationText} onChange={(event) => { const value = event.target.value; setLocationText(value); setCandidates([]); if (location && value !== location.label) { locationSequence.current += 1; reverseController.current?.abort(); setLocation(null); } }} onKeyDown={(event) => { if (event.key === 'Enter') void resolve(); }} placeholder="Neighbourhood or city" aria-label="Location" /><button className="text-button" onClick={useGps} type="button"><Crosshair size={16} /> Use my location</button></label><button className="secondary-button" onClick={() => void resolve()} disabled={status === 'resolving'} type="button">{status === 'resolving' ? <LoaderCircle className="spin" size={16} /> : <Search size={16} />} Find location</button></div>
         {candidates.length > 0 && <div className="candidate-list" role="listbox" aria-label="Location candidates">{candidates.map((candidate) => <button key={candidate.candidate_id} className="candidate" onClick={() => chooseCandidate(candidate)} type="button"><MapPin size={16} /><span>{candidate.label}</span></button>)}</div>}
         <div className="query-row"><label className="query-input"><Search size={18} /><input value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void search(); }} placeholder="Try ‘clinics near me’" aria-label="Business search" /><button className="primary-button" onClick={() => void search()} type="button">Search</button></label></div>
         <div className="control-row"><div className="chips" aria-label="Categories">{categories.map((item) => <button key={item.value} type="button" className={`chip ${category === item.value ? 'active' : ''}`} onClick={() => setCategory(category === item.value ? null : item.value)}>{item.label}</button>)}</div><label className="compact-control">Radius<select value={radius ?? ''} onChange={(event) => setRadius(event.target.value ? Number(event.target.value) : null)}><option value="">From query</option><option value="1000">1 km</option><option value="2000">2 km</option><option value="5000">5 km</option><option value="10000">10 km</option></select></label><label className="compact-control">Sort<select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}><option value="nearest">Nearest</option><option value="relevance">Relevance</option><option value="rating">Rating</option></select></label><label className="check-control"><input type="checkbox" checked={openNow} onChange={(event) => setOpenNow(event.target.checked)} /> Open now</label></div>
@@ -73,7 +99,7 @@ export default function App() {
       <div className="view-toggle"><button className={activeView === 'list' ? 'active' : ''} onClick={() => setActiveView('list')} type="button">List</button><button className={activeView === 'map' ? 'active' : ''} onClick={() => setActiveView('map')} type="button">Map</button></div>
       <section className="results-layout">
         <div className={`results-pane ${activeView === 'map' ? 'mobile-hidden' : ''}`}><div className="results-header"><div><p className="eyebrow">NEARBY RESULTS</p><h2>{result?.places.length ?? 0} places</h2></div>{result && <span className="source-badge">Source: {result.source}</span>}</div>{result?.warnings.map((warning) => <div className="warning" key={warning}>{warning}</div>)}{!result && status === 'idle' && <div className="empty-state"><MapPin size={28} /><h3>Your next place is nearby.</h3><p>Choose a location, then search for a pharmacy, clinic, healthy food, or wellness business.</p></div>}{result?.places.map((place) => <PlaceCard key={place.id} place={place} selected={selectedId === place.id} onSelect={() => setSelectedId(place.id)} />)}{result && result.places.length === 0 && <div className="empty-state"><Search size={28} /><h3>No matching places</h3><p>Try a wider radius, another category, or a nearby neighbourhood.</p></div>}</div>
-        <div className={`map-pane ${activeView === 'list' ? 'mobile-hidden' : ''}`}><MapView places={result?.places ?? []} selectedId={selectedId} onSelect={(id) => { setSelectedId(id); setActiveView('list'); }} /></div>
+        <div className={`map-pane ${activeView === 'list' ? 'mobile-hidden' : ''}`}><Suspense fallback={<div className="map-empty">Loading map module…</div>}><MapView places={result?.places ?? []} selectedId={selectedId} onSelect={(id) => { setSelectedId(id); setActiveView('list'); }} /></Suspense></div>
       </section>
     </main>
     <footer id="about"><span>NearCare uses provider-supported information only. Missing details stay unknown.</span><span>Built for responsible local discovery.</span></footer>

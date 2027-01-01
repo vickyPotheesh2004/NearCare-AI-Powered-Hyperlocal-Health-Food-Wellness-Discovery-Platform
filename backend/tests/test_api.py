@@ -36,3 +36,16 @@ async def test_search_with_location_without_key_is_explicitly_unavailable(client
     response = await client.post("/api/v1/search", json={"query": "pharmacies within 2 km", "location": {"latitude": 12.9, "longitude": 77.6, "label": "Test location"}, "limit": 20})
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "PROVIDER_NOT_CONFIGURED"
+
+
+@pytest.mark.asyncio
+async def test_reverse_geocode_rejects_invalid_coordinates(client):
+    response = await client.post("/api/v1/geocode/reverse", json={"latitude": 91, "longitude": 77.6})
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_reverse_geocode_without_key_is_explicitly_unavailable(client):
+    response = await client.post("/api/v1/geocode/reverse", json={"latitude": 12.9, "longitude": 77.6})
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "PROVIDER_NOT_CONFIGURED"

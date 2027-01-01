@@ -14,11 +14,17 @@ from app.schemas.api import (
     PlaceDetailsRequest,
     ResolveLocationRequest,
     ResolveLocationResponse,
+    ReverseGeocodeRequest,
+    ReverseGeocodeResponse,
     SearchRequest,
 )
 from app.services.search import run_search
 
 router = APIRouter(prefix="/api/v1")
+
+
+def request_id_for(request: Request) -> str:
+    return getattr(request.state, "request_id", "nc_request")
 
 
 def provider(settings: Settings, client=None):
@@ -48,21 +54,34 @@ async def resolve_location(request: Request, body: ResolveLocationRequest, setti
     return ResolveLocationResponse(request_id=rid, status="choose" if len(candidates) > 1 else "resolved" if candidates else "empty", candidates=candidates, source=provider(settings).source, retrieved_at=timestamp)
 
 
+@router.post("/geocode/reverse", response_model=ReverseGeocodeResponse)
+async def reverse_geocode(request: Request, body: ReverseGeocodeRequest, settings: Settings = Depends(get_settings)) -> ReverseGeocodeResponse:
+    rid = f"nc_{uuid4().hex[:12]}"
+    timestamp = datetime.now(timezone.utc)
+    try:
+        result = await provider(settings, getattr(request.app.state, "http_client", None)).reverse(body.latitude, body.longitude, rid, timestamp)
+    except NearCareError as error:
+        raise as_http_exception(error, rid) from error
+    except NotImplementedError as error:
+        raise HTTPException(status_code=503, detail={"code": "PROVIDER_BLOCKED", "message": str(error), "request_id": rid}) from error
+    return ReverseGeocodeResponse(request_id=rid, source=provider(settings).source, retrieved_at=timestamp, **result)
+
+
 @router.post("/search")
 async def search(request: Request, body: SearchRequest, settings: Settings = Depends(get_settings)):
     try:
         return await run_search(body, provider(settings, getattr(request.app.state, "http_client", None)), settings)
     except NearCareError as error:
-        raise as_http_exception(error, "nc_request") from error
+        raise as_http_exception(error, request_id_for(request)) from error
     except NotImplementedError as error:
-        raise HTTPException(status_code=503, detail={"code": "PROVIDER_BLOCKED", "message": str(error), "request_id": "nc_request"}) from error
+        raise HTTPException(status_code=503, detail={"code": "PROVIDER_BLOCKED", "message": str(error), "request_id": request_id_for(request)}) from error
 
 
 @router.post("/places/details")
 async def place_details(request: Request, body: PlaceDetailsRequest, settings: Settings = Depends(get_settings)):
     if body.source.value != "geoapify":
-        raise HTTPException(status_code=503, detail={"code": "PROVIDER_BLOCKED", "message": "Details are not enabled for this provider mode.", "request_id": "nc_request"})
+        raise HTTPException(status_code=503, detail={"code": "PROVIDER_BLOCKED", "message": "Details are not enabled for this provider mode.", "request_id": request_id_for(request)})
     try:
         return await provider(settings, getattr(request.app.state, "http_client", None)).details(body.provider_id)
     except NearCareError as error:
-        raise as_http_exception(error, "nc_request") from error
+        raise as_http_exception(error, request_id_for(request)) from error

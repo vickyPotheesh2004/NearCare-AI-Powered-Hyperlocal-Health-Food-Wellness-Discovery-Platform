@@ -13,6 +13,10 @@ export function resolveLocation(text: string, signal?: AbortSignal): Promise<{ s
   return request('/api/v1/locations/resolve', { method: 'POST', body: JSON.stringify({ text }), signal });
 }
 
+export function reverseGeocode(latitude: number, longitude: number, signal?: AbortSignal) {
+  return request<{ formatted_address?: string | null; locality?: string | null; city?: string | null; state?: string | null }>('/api/v1/geocode/reverse', { method: 'POST', body: JSON.stringify({ latitude, longitude }), signal });
+}
+
 export function searchBusinesses(body: SearchRequest, signal?: AbortSignal): Promise<SearchResponse> {
   return request('/api/v1/search', { method: 'POST', body: JSON.stringify(body), signal });
 }

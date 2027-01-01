@@ -56,6 +56,17 @@ class GeoapifyProvider:
             candidates.append(LocationCandidate(candidate_id=str(props.get("place_id", index)), label=str(props.get("formatted", text)), latitude=float(coords[1]), longitude=float(coords[0]), country_code=props.get("country_code"), confidence=props.get("rank", {}).get("confidence")))
         return candidates
 
+    async def reverse(self, latitude: float, longitude: float, request_id: str, retrieved_at: datetime) -> dict[str, object]:
+        key = self._require_key()
+        response = await self.http.request(lambda: self.http.client.get(f"{self.base_url}/geocode/reverse", params={"lat": latitude, "lon": longitude, "format": "geojson", "limit": 1, "apiKey": key}))
+        if response.status_code == 429:
+            raise NearCareError("PROVIDER_QUOTA", "Address lookup limit reached. Try again later.", 429)
+        if response.is_error:
+            raise NearCareError("PROVIDER_UNAVAILABLE", "The address provider is unavailable.", 503)
+        features = response.json().get("features", [])
+        properties = (features[0] if features else {}).get("properties") or {}
+        return {"formatted_address": properties.get("formatted"), "locality": properties.get("locality"), "city": properties.get("city") or properties.get("municipality"), "state": properties.get("state"), "postcode": properties.get("postcode"), "country": properties.get("country"), "latitude": latitude, "longitude": longitude}
+
     async def search(self, location: LocationInput, category: Category | None, qualifier: str | None, radius_m: int, limit: int, open_now: bool, request_id: str, retrieved_at: datetime) -> ProviderSearch:
         key = self._require_key()
         categories = CATEGORY_MAP.get(category, "healthcare,commercial,catering") if category else "healthcare,commercial,catering"
@@ -70,6 +81,8 @@ class GeoapifyProvider:
             raise NearCareError("PROVIDER_UNAVAILABLE", "The nearby places provider is unavailable.", 503)
         payload = response.json()
         places: list[Place] = []
+        warnings: list[str] = []
+        filtered_category_rows = 0
         for feature in payload.get("features", []):
             props: dict[str, Any] = feature.get("properties") or {}
             coords = (feature.get("geometry") or {}).get("coordinates", [])
@@ -77,11 +90,17 @@ class GeoapifyProvider:
                 continue
             lat, lon = float(coords[1]), float(coords[0])
             distance = haversine_m(location.latitude, location.longitude, lat, lon)
+            provider_categories = [str(value) for value in props.get("categories", [])]
+            if category == Category.pharmacy and "healthcare.pharmacy" not in provider_categories:
+                filtered_category_rows += 1
+                continue
             provider_id = str(props.get("place_id") or f"{lat}:{lon}:{props['name']}")
             address = props.get("formatted") or props.get("address_line1")
             maps_url, directions_url, verified = maps_links(str(props["name"]), address, None, False)
-            places.append(Place(id=f"geoapify:{provider_id}", provider_id=provider_id, source=Source.geoapify, name=str(props["name"]), category=category, qualifier=qualifier, category_evidence=props.get("categories", [None])[0] if props.get("categories") else None, address=address, latitude=lat, longitude=lon, distance_m=distance, distance_kind="straight_line", business_status="operational" if props.get("datasource", {}).get("raw", {}).get("opening_hours") else "unknown", opening_status="unknown", phone=props.get("contact", {}).get("phone") or props.get("phone"), website=props.get("website"), maps_url=maps_url, directions_url=directions_url, maps_link_verified=verified, retrieved_at=retrieved_at, attribution="© Geoapify contributors"))
-        return ProviderSearch(places=places, source=Source.geoapify, attribution="© Geoapify contributors", map_mode="maplibre", warnings=[])
+            places.append(Place(id=f"geoapify:{provider_id}", provider_id=provider_id, source=Source.geoapify, name=str(props["name"]), category=category, qualifier=qualifier, category_evidence=provider_categories[0] if provider_categories else None, address=address, latitude=lat, longitude=lon, distance_m=distance, distance_kind="straight_line", business_status="operational" if props.get("datasource", {}).get("raw", {}).get("opening_hours") else "unknown", opening_status="unknown", phone=props.get("contact", {}).get("phone") or props.get("phone"), website=props.get("website"), maps_url=maps_url, directions_url=directions_url, maps_link_verified=verified, retrieved_at=retrieved_at, attribution="© Geoapify contributors"))
+        if filtered_category_rows:
+            warnings.append(f"{filtered_category_rows} provider result(s) were excluded because Geoapify did not verify the requested pharmacy category.")
+        return ProviderSearch(places=places, source=Source.geoapify, attribution="© Geoapify contributors", map_mode="maplibre", warnings=warnings)
 
     async def details(self, provider_id: str) -> dict[str, Any]:
         key = self._require_key()

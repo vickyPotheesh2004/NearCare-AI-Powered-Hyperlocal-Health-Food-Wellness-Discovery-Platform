@@ -7,7 +7,7 @@ not stored in the repository.
 
 | Command | Status | Evidence |
 |---|---|---|
-| Backend pytest | PASS | `backend\.venv\Scripts\python.exe -m pytest backend\tests -q` — 10 passed |
+| Backend pytest | PASS | `backend\.venv\Scripts\python.exe -m pytest backend\tests -q` — 13 passed |
 | Backend Ruff | PASS | `backend\.venv\Scripts\python.exe -m ruff check backend` — all checks passed |
 | Frontend typecheck | PASS | path-safe `npm.cmd run typecheck` — exit 0 |
 | Frontend lint | PASS | path-safe `npm.cmd run lint` — exit 0 |
@@ -25,3 +25,5 @@ not stored in the repository.
 | Live Geoapify organic search | PASS | HTTP 200 empty result; no unsupported organic claim |
 | Live Geoapify Place Details | PASS | One sampled result resolved; hours, phone, website, and rating were absent and remained unavailable in the UI |
 | Live provider smoke | PASS | Geoapify selected; Google remains unprobed/disabled |
+| Reverse geocode regression | PASS | Invalid coordinates rejected; missing provider key returns explicit 503; live production endpoint remains 404 until deployed |
+| Pharmacy category regression | PASS | Mocked diagnostic row without `healthcare.pharmacy` excluded; verified pharmacy retained with warning support |

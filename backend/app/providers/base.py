@@ -19,6 +19,8 @@ class PlacesProvider(Protocol):
 
     async def resolve(self, text: str, request_id: str, retrieved_at: datetime) -> list[LocationCandidate]: ...
 
+    async def reverse(self, latitude: float, longitude: float, request_id: str, retrieved_at: datetime) -> dict[str, object]: ...
+
     async def search(
         self,
         location: LocationInput,

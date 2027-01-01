@@ -72,6 +72,29 @@ class ResolveLocationResponse(BaseModel):
     retrieved_at: datetime
 
 
+class ReverseGeocodeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+
+
+class ReverseGeocodeResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    request_id: str
+    formatted_address: str | None = None
+    locality: str | None = None
+    city: str | None = None
+    state: str | None = None
+    postcode: str | None = None
+    country: str | None = None
+    latitude: float
+    longitude: float
+    source: Source
+    retrieved_at: datetime
+
+
 class SearchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

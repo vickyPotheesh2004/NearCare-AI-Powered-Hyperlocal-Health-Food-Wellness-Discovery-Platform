@@ -20,6 +20,9 @@ class GoogleProvider:
     async def resolve(self, text: str, request_id: str, retrieved_at: datetime) -> list[LocationCandidate]:
         raise provider_not_configured("Google geocoding")
 
+    async def reverse(self, latitude: float, longitude: float, request_id: str, retrieved_at: datetime) -> dict[str, object]:
+        raise provider_not_configured("Google reverse geocoding")
+
     async def search(self, location: LocationInput, category: Category | None, qualifier: str | None, radius_m: int, limit: int, open_now: bool, request_id: str, retrieved_at: datetime) -> ProviderSearch:
         self._require_key()
         raise NotImplementedError("Google Places adapter is gated until its current field mask and authorized key are probed.")
