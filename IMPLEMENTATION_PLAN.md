@@ -1,117 +1,137 @@
-# NESCA Round 1 implementation plan
+# NearCare implementation plan
 
-This workspace follows the local specification package in `NESCA_Codex_Handoff/`.
-That folder is deliberately ignored by Git; it is an instruction/reference bundle,
-not a submission artifact.
+This workspace follows the supplied NESCA handoff package in
+`NESCA_Codex_Handoff/`. This execution is NearCare-exclusive. TopicPulse is
+strictly out of scope and must not be scaffolded, implemented, modified,
+tested, deployed, or created as a repository.
 
-## Current understanding
+## Scope lock
 
-- Deliver two separate working prototypes: NearCare and TopicPulse.
-- Prioritize live P0 journeys before optional AI, polish, or deployment work.
-- Use a modular monolith per product: typed module boundaries inside one FastAPI
-  process, with React + TypeScript + Vite frontends.
-- Keep provider credentials server-side, use only authorized official APIs, and
-  record unknown or blocked provider states instead of inventing data.
-- Treat real provider results, tests, latency, deployment, and evidence as
-  separate statuses: `VERIFIED`, `FAILED`, `BLOCKED`, `NOT_RUN`, or `UNKNOWN`.
+- Active product: NearCare — AI-Powered Hyperlocal Health, Food & Wellness Discovery Platform.
+- Excluded product: TopicPulse.
+- No TopicPulse repository, folder, code, tests, deployment, or documentation will be created or changed.
+- Build work is paused until the user explicitly says to start.
+- No publishing, billing activation, destructive Git operation, or external account action will happen without authorization.
 
-## Submission structure
+## Requirements understood
+
+- Browser GPS is opt-in and manual location selection remains usable when GPS is denied, unavailable, or timed out.
+- Natural-language business search is deterministic first, with optional OpenRouter fallback only after P0 works and eligibility is verified.
+- Results are live and provider-sourced: healthcare, pharmacies, healthy food, organic food, and wellness discovery are supported only where provider data supports the mapping.
+- One authoritative result response drives both the interactive map and list. Selecting a marker/card synchronizes the other view; map failure must not remove list functionality.
+- Hours, working days, open status, ratings, contacts, source, retrieval time, Google Maps listing/review and directions links are shown only when supported. Missing fields remain explicitly unknown.
+- Query, location, category, radius, open-now, and sort changes create fresh committed searches. Stale responses cannot replace newer results.
+- No medical advice, medicine availability, stock guarantees, fabricated businesses, invented ratings/hours/reviews, scraped content, or restricted Google data on a non-Google map.
+
+## NearCare repository structure
 
 ```text
-NearCare-AI-Powered-Hyperlocal-Health-Food-Wellness-Discovery-Platform/
-├─ NearCare/
-│  ├─ backend/app/{api,core,providers,schemas,services,observability}/
-│  ├─ backend/tests/{unit,integration}/
-│  ├─ frontend/src/{api,components,features,hooks,styles,types}/
-│  ├─ frontend/tests/
-│  ├─ docs/{DECISIONS.md,PROVIDER_PROBES.md,TEST_RESULTS.md,PERFORMANCE.md}
-│  ├─ .github/workflows/ci.yml
-│  ├─ .env.example
-│  └─ README.md
-├─ TopicPulse/
-│  ├─ backend/app/{api,core,providers,schemas,services,observability}/
-│  ├─ backend/tests/{unit,integration}/
-│  ├─ frontend/src/{api,components,features,hooks,styles,types}/
-│  ├─ frontend/tests/
-│  ├─ docs/{DECISIONS.md,PROVIDER_PROBES.md,TEST_RESULTS.md,PERFORMANCE.md}
-│  ├─ .github/workflows/ci.yml
-│  ├─ .env.example
-│  └─ README.md
-├─ IMPLEMENTATION_PLAN.md
-├─ README.md
-└─ .gitignore
+NearCare/
+├─ backend/
+│  ├─ app/{api,core,providers,schemas,services,observability}/
+│  ├─ tests/{unit,integration}/
+│  ├─ requirements.txt
+│  └─ pyproject.toml
+├─ frontend/
+│  ├─ src/{api,components,features,hooks,styles,types}/
+│  ├─ tests/
+│  ├─ package.json
+│  └─ vite.config.ts
+├─ docs/{DECISIONS.md,PROVIDER_PROBES.md,TEST_RESULTS.md,PERFORMANCE.md}
+├─ .github/workflows/ci.yml
+├─ .env.example
+├─ .gitignore
+└─ README.md
 ```
 
-`NESCA_Codex_Handoff/` is intentionally excluded from this tree in Git.
+The supplied handoff remains local-only through the root `.gitignore`.
 
-## Execution order
+## Architecture decisions
 
-1. Preflight: inspect Git, verify available Python/Node/npm tools, and confirm
-   clean scoped paths. Do not alter unrelated files.
-2. Scaffold both repositories, shared scripts, environment examples, CI, and
-   documentation placeholders. Keep the two apps independently runnable.
-3. Probe authorized providers with minimal safe requests. Record endpoint,
-   status, fields, timing, quota/terms state, and decision in each
-   `docs/PROVIDER_PROBES.md`. Missing keys block live claims but do not block
-   fixture-based tests or UI work.
-4. Implement NearCare backend vertical slice: health/config, manual location,
-   deterministic intent parsing, provider adapter, normalized search response,
-   bounded errors, and tests.
-5. Implement TopicPulse backend vertical slice: normalized topic/date request,
-   two official source adapters, exact-ID deduplication, deterministic merge,
-   partial source status, and tests.
-6. Implement both frontends: explicit submit/refresh, latest-request-wins
-   behavior, accessible loading/empty/error states, and responsive layouts.
-   NearCare keeps list/map selection synchronized; TopicPulse exposes source,
-   creator, timestamp, and original links.
-7. Run unit/integration/build/CI checks from clean installs, secret scans, and
-   quota-safe live smoke tests only when authorized. Repair failures and record
-   exact commands and results.
-8. Measure actual latency with sample size and cold/warm labels; verify mobile,
-   keyboard, CORS, map failure, stale response, and provider partial-failure
-   behavior.
-9. Prepare deployment configuration only where access and free-tier terms are
-   verified. Never claim a public URL until it is actually reachable.
-10. Complete the evidence note and final handoff with truthful per-requirement
-    statuses, commit hashes, limitations, blockers, and next actions.
+- React + TypeScript + Vite + Tailwind frontend.
+- FastAPI + HTTPX + Pydantic backend, Python 3.11+ compatible.
+- Modular monolith with independently testable interfaces: `IGeocoder`,
+  `IPlacesProvider`, `IIntentParser`, `IHoursEvaluator`, and `IRanker`. These
+  are microservice-ready boundaries, not separately deployed services.
+- A shared bounded async HTTPX client, provider-specific timeouts, finite retry
+  for safe transient failures, concurrency limits, explicit error envelopes,
+  and no automatic polling or keystroke-paid calls.
+- Google mode is preferred only after live terms, key, fields, quota, and map
+  compatibility are probed. Geoapify + permitted MapLibre is a complete
+  fallback mode, not a mixed Google/non-Google response.
+- No database, queue, Redis, vector database, Docker, or background worker is
+  needed for the prototype.
 
-## P0 gates
+## Execution phases — do not start until authorized
 
-### NearCare
+1. **Inspect:** verify scoped Git status, Python/Node/npm tools, and all
+   NearCare/shared handoff requirements. Do not inspect or work on TopicPulse.
+2. **Plan:** finalize provider mode, contracts, directory skeleton, test matrix,
+   and evidence templates. Record unknowns before implementation.
+3. **Provider probe:** use minimal authorized calls only. Record sanitized
+   endpoint, status, fields, quota/terms state, timing, and provider decision in
+   `docs/PROVIDER_PROBES.md`. Missing credentials become `BLOCKED`, not a reason
+   to fabricate live data.
+4. **Backend vertical slice:** health/config, strict schemas, manual geocoding,
+   deterministic intent parser, provider adapter, normalization, hours/ranking,
+   links, search orchestration, and unit/integration tests.
+5. **Frontend vertical slice:** manual/GPS location, candidate selection,
+   natural-language search, category/radius controls, real result rendering,
+   synchronized map/list, accessible loading/empty/error/fallback states, and
+   responsive 360/768/1440 layouts.
+6. **Resilience and security:** stale request protection, map failure fallback,
+   provider quota/timeout/malformed response handling, CORS, input bounds,
+   secret checks, URL validation, and redacted logs.
+7. **Measure and repair:** run clean-install tests, lint/typecheck/build, live
+   smoke checks only within authorized quota, actual latency samples with
+   cold/warm labels, then fix and revalidate failures.
+8. **Release preparation:** create README/setup commands, CI, Vercel/Render
+   configuration only when access and terms are verified. Do not claim a URL
+   until it is reachable and checked.
+9. **Audit:** complete NearCare traceability, evidence, limitations, candidate
+   walkthrough, commit hash, and final status. Stop after NearCare; do not begin
+   TopicPulse.
 
-- Manual location works even when GPS is denied.
-- Deterministic natural-language intent supports category/radius searches.
-- Real nearby businesses come from one authorized provider.
-- Results include source/retrieval metadata and only provider-supported fields.
-- Refreshing query/location replaces stale results and synchronizes list/map.
+## Mandatory API contract targets
 
-### TopicPulse
+- `GET /health`
+- `GET /api/v1/capabilities`
+- `POST /api/v1/locations/resolve`
+- `POST /api/v1/search`
+- Optional P1: `POST /api/v1/places/details` on explicit user action only.
 
-- Topic search returns real recent results.
-- Normal operation uses two distinct permitted platforms.
-- One scrollable, source-attributed feed preserves original links and metadata.
-- Query/date/source changes replace stale results.
-- One source failing remains visible as partial status when another succeeds.
+All contracts use strict Pydantic schemas, bounded input, request IDs, safe
+error envelopes, nullable unknown fields, and no provider secrets or raw
+provider errors in responses.
 
-## Decision checkpoints
+## NearCare verification gates
 
-- Do not add optional OpenRouter parsing until deterministic P0 behavior is
-  verified and the model/free eligibility is explicitly confirmed.
-- Do not mix Google Places data with a non-Google map; select one compliant
-  provider mode for each NearCare response.
-- Do not add databases, queues, Redis, vector search, Docker, or independently
-  deployed microservices unless measured requirements justify them.
-- If provider access or deployment accounts are unavailable, mark the affected
-  gate `BLOCKED` and deliver reproducible local code plus exact next steps.
+| Gate | Requirement | Initial status |
+|---|---|---|
+| N0 | Toolchain, scoped workspace, provider terms/access probes | NOT_STARTED |
+| N1 | Live-capable FastAPI backend and deterministic parser | NOT_STARTED |
+| N2 | GPS/manual location, responsive UI, synchronized list/map | NOT_STARTED |
+| N3 | Hours, days, contacts, links, wellness/food queries, error states | NOT_STARTED |
+| N4 | Tests, builds, CI, live smoke evidence, latency, release artifacts | NOT_STARTED |
+
+## Evidence rules
+
+- Status values: `VERIFIED`, `FAILED`, `BLOCKED`, `NOT_RUN`, `UNKNOWN`.
+- Fixtures are allowed only in tests and are never enabled as live results.
+- Every claim must point to a file, command, provider probe, or measured sample.
+- Latency must include `n`, p50/p95, cold/warm label, environment, timestamp,
+  commit, and error count; otherwise it remains `UNKNOWN`.
+- GitHub link, deployment link, quota, terms compatibility, and performance are
+  `UNKNOWN` until actually verified.
 
 ## Initial status
 
 | Area | Status | Evidence |
 |---|---|---|
-| Handoff and requirements understood | VERIFIED | `NESCA_Codex_Handoff/START_HERE.md`, `AGENTS.md`, traceability |
-| Implementation repositories | NOT_STARTED | Not present in workspace at preflight |
-| Provider access/probes | NOT_RUN | No credentials or probe authorization checked yet |
-| NearCare P0 | NOT_STARTED | No application code yet |
-| TopicPulse P0 | NOT_STARTED | No application code yet |
-| Tests/build/CI | NOT_RUN | No application code yet |
-| Public deployment | UNKNOWN | No deployment attempted |
+| NearCare handoff reviewed | VERIFIED | `START_HERE.md`, `AGENTS.md`, NearCare specs, shared architecture/provider docs |
+| NearCare implementation | NOT_STARTED | Build intentionally paused by user |
+| TopicPulse work | EXCLUDED | Explicit scope prohibition |
+| Provider access/probes | NOT_RUN | No live probe performed in this planning phase |
+| Tests/build/CI | NOT_RUN | No NearCare implementation exists yet |
+| GitHub publication | UNKNOWN | Requires authorized account action |
+| Vercel/Render deployment | UNKNOWN | Requires verified access and deployment authorization |
