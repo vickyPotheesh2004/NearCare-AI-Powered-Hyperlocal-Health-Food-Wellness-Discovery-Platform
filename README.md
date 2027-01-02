@@ -107,6 +107,14 @@ The V3 map lifecycle repair is documented in `docs/ROOT_CAUSE_ANALYSIS_V3.md`,
 results are empty or a map error is displayed; overlays communicate the state
 and retry keeps the same host container.
 
+V4 adds package-native MapLibre worker URL configuration in
+`frontend/src/mapWorker.ts` and the Vite/Vercel build contract in
+`frontend/vercel.json`. See `docs/MAP_WORKER_ARCHITECTURE.md`,
+`docs/VERCEL_BUILD_CONFIGURATION.md`, and
+`docs/PRODUCTION_VALIDATION_V4.md`. The worker is emitted by the production
+build, but public basemap rendering is not claimed until the repaired build is
+deployed and verified on the authorized origin.
+
 ## Honest limitations in this checkpoint
 
 - No provider credential is present in the repository or chat, so live data is

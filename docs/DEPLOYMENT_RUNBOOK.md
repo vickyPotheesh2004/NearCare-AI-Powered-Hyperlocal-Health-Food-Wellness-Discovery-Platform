@@ -54,3 +54,18 @@ Then perform a real-browser GPS, reverse-geocode, map-resource, marker, drag-pin
 pharmacy-filter and responsive-layout smoke test. If deployment fails, revert
 the existing hosting project to its prior deployment; do not create a second
 project.
+# V4 release notes
+
+The V4 local repair is not committed, pushed, or deployed by Codex. Before
+publishing, review `docs/ROOT_CAUSE_ANALYSIS_V4.md` and
+`docs/PRODUCTION_VALIDATION_V4.md`, run the complete validation commands in the
+README, and confirm no environment file is staged.
+
+For the existing Vercel project, the dashboard must use Root Directory
+`frontend`, Install Command `npm ci --include=dev`, Build Command `npm run
+build`, Output Directory `dist`, and production branch `main`. The repository
+also contains `frontend/vercel.json` with the install/build/output settings.
+
+After an authorized deployment, verify the emitted `maplibre-gl-worker-*.mjs`
+asset and the live basemap on the public origin. Do not mark production
+verification from a successful build alone.

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import './mapWorker';
 import { LngLatBounds, Map as MapLibreMap, Marker, NavigationControl, Popup } from 'maplibre-gl';
 import { validMapStyleUrl } from './mapConfig';
 import type { MapLocation, Place } from './types';
@@ -92,12 +93,22 @@ export default function MapView({ places, selectedId, onSelect, userLocation, pe
     businessMarkers.current.forEach((marker) => marker.remove()); businessMarkers.current.clear();
     const usable = validPlaces(places);
     usable.forEach((place) => {
-      const marker = new Marker({ color: place.id === selectedId ? '#9a5b13' : '#146549' }).setLngLat([place.longitude, place.latitude]).setPopup(new Popup({ offset: 24 }).setText(place.name)).addTo(instance);
+      const marker = new Marker({ color: '#146549' }).setLngLat([place.longitude, place.latitude]).setPopup(new Popup({ offset: 24 }).setText(place.name)).addTo(instance);
       marker.getElement().addEventListener('click', () => onSelectRef.current(place.id));
       businessMarkers.current.set(place.id, marker);
     });
     instance.resize();
-  }, [places, selectedId, lifecycle]);
+  }, [places, lifecycle]);
+
+  useEffect(() => {
+    if (lifecycle !== 'ready' && lifecycle !== 'degraded') return;
+    businessMarkers.current.forEach((marker, id) => {
+      const element = marker.getElement();
+      element.classList.toggle('selected-marker', id === selectedId);
+      const path = element.querySelector('svg path');
+      path?.setAttribute('fill', id === selectedId ? '#9a5b13' : '#146549');
+    });
+  }, [selectedId, lifecycle]);
 
   useEffect(() => {
     const instance = map.current;
