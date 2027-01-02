@@ -1,10 +1,16 @@
 # NearCare V6 deployment report
 
-V6 is locally verified and deployment-ready, but not deployed. The V6 instruction required authorization before production rollout; this execution performed code changes, tests, and documentation only.
+## Status
 
-Scope remained NearCare only. No TopicPulse changes, new services, paid infrastructure, billing, or credentials were introduced.
+V6 is locally verified and deployment-ready, but not deployed. The V6 instruction explicitly required authorization before production rollout; this execution performed code changes, tests, and documentation only.
 
-After explicit rollout authorization, use the existing release path:
+## Release scope
+
+- NearCare only.
+- No TopicPulse changes.
+- No new services, paid infrastructure, billing, or credentials.
+
+## Deployment commands after authorization
 
 ```powershell
 Set-Location N:\
