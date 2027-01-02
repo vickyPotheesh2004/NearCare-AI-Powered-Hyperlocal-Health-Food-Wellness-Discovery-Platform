@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Crosshair, ExternalLink, LoaderCircle, MapPin, Navigation, Phone, Search, ShieldCheck } from 'lucide-react';
 import { getPlaceDetails, locationFromCandidate, resolveLocation, reverseGeocode, searchBusinesses } from './api';
 import { accuracyLabel, startLocationAcquisition, type LocationReading } from './location';
+import { queryForCategory, resolveSearchIntent } from './searchIntent';
 import type { Candidate, Category, LocationInput, MapLocation, Place, SearchResponse } from './types';
 
 const MapView = lazy(() => import('./MapView'));
@@ -37,6 +38,7 @@ export default function App() {
   const locationSequence = useRef(0);
   const acquisitionCleanup = useRef<(() => void) | null>(null);
   const reverseTimer = useRef<number | null>(null);
+  const skippedAutoSearchKey = useRef<string | null>(null);
 
   const chooseCandidate = (candidate: Candidate) => { stopAcquisition(); reverseController.current?.abort(); setPendingPin(null); setAccuracy(null); setMapLocation({ latitude: candidate.latitude, longitude: candidate.longitude, accuracy: null, source: 'manual' }); setLocation(locationFromCandidate(candidate)); setLocationText(candidate.label); setCandidates([]); setMessage('Location selected. Search when you are ready.'); };
 
@@ -49,7 +51,7 @@ export default function App() {
 
   const stopAcquisition = () => { acquisitionCleanup.current?.(); acquisitionCleanup.current = null; };
 
-  const reverseCurrentLocation = (reading: LocationReading, source: 'gps' | 'manual') => {
+  const reverseCurrentLocation = (reading: Pick<LocationReading, 'latitude' | 'longitude'>, source: 'gps' | 'manual') => {
     const current = ++locationSequence.current;
     reverseController.current?.abort();
     if (reverseTimer.current != null) window.clearTimeout(reverseTimer.current);
@@ -82,7 +84,7 @@ export default function App() {
     });
   };
 
-  const confirmPin = () => { if (!pendingPin) return; stopAcquisition(); const reading: LocationReading = { latitude: pendingPin.latitude, longitude: pendingPin.longitude, accuracy: 0.1, timestamp: Date.now() }; setMapLocation({ ...pendingPin, source: 'manual', accuracy: null }); setPendingPin(null); setAccuracy(null); reverseCurrentLocation(reading, 'manual'); };
+  const confirmPin = () => { if (!pendingPin) return; stopAcquisition(); const reading = { latitude: pendingPin.latitude, longitude: pendingPin.longitude }; setMapLocation({ ...pendingPin, source: 'manual', accuracy: null }); setPendingPin(null); setAccuracy(null); reverseCurrentLocation(reading, 'manual'); };
 
   const onLocationDrag = (latitude: number, longitude: number) => { setPendingPin({ latitude, longitude, accuracy: null, source: 'manual' }); setMessage('Location pin moved. Confirm it to use this search origin.'); };
 
@@ -90,14 +92,24 @@ export default function App() {
 
   const search = async () => {
     if (!location) { setStatus('error'); setMessage('Choose a location or use GPS before searching.'); return; }
+    const resolved = resolveSearchIntent(query, category, radius);
+    if (resolved.error || !resolved.category) { setStatus('error'); setMessage(resolved.error ?? 'Choose a business category first.'); return; }
+    const effectiveCategory = resolved.category;
+    const effectiveRadius = resolved.radius_m;
+    setCategory(effectiveCategory); setRadius(effectiveRadius);
+    skippedAutoSearchKey.current = `${query}|${effectiveCategory}|${effectiveRadius}|${openNow}|${sort}`;
     controller.current?.abort(); const current = ++sequence.current; controller.current = new AbortController(); setStatus('loading'); setMessage('Searching live providers…');
     try {
-      const response = await searchBusinesses({ query, location, category, radius_m: radius, open_now: openNow, sort, limit: 20 }, controller.current.signal);
+      const response = await searchBusinesses({ query, location, category: effectiveCategory, radius_m: effectiveRadius, open_now: openNow, sort, limit: 20 }, controller.current.signal);
       if (current !== sequence.current) return; setResult(response); setSelectedId(response.places[0]?.id ?? null); setCategory(response.effective_query.category); setStatus('idle'); setMessage(response.places.length ? `${response.places.length} live places found.` : 'No places matched. Try a wider radius or another category.');
     } catch (error) { if (error instanceof DOMException && error.name === 'AbortError') return; setStatus('error'); setMessage(error instanceof Error ? error.message : 'Search failed.'); }
   };
 
-  useEffect(() => { if (location && (category || radius || openNow || sort !== 'nearest')) void search(); }, [category, radius, openNow, sort]);
+  useEffect(() => {
+    const key = `${query}|${category}|${radius}|${openNow}|${sort}`;
+    if (skippedAutoSearchKey.current === key) { skippedAutoSearchKey.current = null; return; }
+    if (location && (category || radius || openNow || sort !== 'nearest')) void search();
+  }, [category, radius, openNow, sort]);
 
   return <div className="app-shell">
     <header className="topbar"><div className="brand"><div className="brand-mark"><MapPin size={20} /></div><span>NearCare</span></div><span className="topbar-note">Nearby care, food & wellness</span><a href="#about">About & privacy</a></header>
@@ -107,7 +119,7 @@ export default function App() {
         <div className="location-row"><label className="input-group" htmlFor="location-input"><span>Where are you?</span><input id="location-input" name="location" value={locationText} onChange={(event) => { const value = event.target.value; setLocationText(value); setCandidates([]); if (location && value !== location.label) { locationSequence.current += 1; stopAcquisition(); reverseController.current?.abort(); setLocation(null); setMapLocation(null); setAccuracy(null); } }} onKeyDown={(event) => { if (event.key === 'Enter') void resolve(); }} placeholder="Neighbourhood or city" aria-label="Location" /><button className="text-button" onClick={useGps} type="button"><Crosshair size={16} /> Use my location</button></label><button className="secondary-button" onClick={() => void resolve()} disabled={status === 'resolving'} type="button">{status === 'resolving' ? <LoaderCircle className="spin" size={16} /> : <Search size={16} />} Find location</button></div>
         {candidates.length > 0 && <div className="candidate-list" role="listbox" aria-label="Location candidates">{candidates.map((candidate) => <button key={candidate.candidate_id} className="candidate" onClick={() => chooseCandidate(candidate)} type="button"><MapPin size={16} /><span>{candidate.label}</span></button>)}</div>}
         <div className="query-row"><label className="query-input" htmlFor="business-query"><Search size={18} /><input id="business-query" name="query" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void search(); }} placeholder="Try ‘clinics near me’" aria-label="Business search" /><button className="primary-button" onClick={() => void search()} type="button">Search</button></label></div>
-        <div className="control-row"><div className="chips" aria-label="Categories">{categories.map((item) => <button key={item.value} type="button" className={`chip ${category === item.value ? 'active' : ''}`} onClick={() => setCategory(category === item.value ? null : item.value)}>{item.label}</button>)}</div><label className="compact-control" htmlFor="radius-select">Radius<select id="radius-select" name="radius" value={radius ?? ''} onChange={(event) => setRadius(event.target.value ? Number(event.target.value) : null)}><option value="">From query</option><option value="1000">1 km</option><option value="2000">2 km</option><option value="5000">5 km</option><option value="10000">10 km</option></select></label><label className="compact-control" htmlFor="sort-select">Sort<select id="sort-select" name="sort" value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}><option value="nearest">Nearest</option><option value="relevance">Relevance</option><option value="rating">Rating</option></select></label><label className="check-control" htmlFor="open-now"><input id="open-now" name="openNow" type="checkbox" checked={openNow} onChange={(event) => setOpenNow(event.target.checked)} /> Open now</label></div>
+        <div className="control-row"><div className="chips" aria-label="Categories">{categories.map((item) => <button key={item.value} type="button" className={`chip ${category === item.value ? 'active' : ''}`} onClick={() => { const next = category === item.value ? null : item.value; if (next) setQuery(queryForCategory(next, radius)); setCategory(next); }}>{item.label}</button>)}</div><label className="compact-control" htmlFor="radius-select">Radius<select id="radius-select" name="radius" value={radius ?? ''} onChange={(event) => setRadius(event.target.value ? Number(event.target.value) : null)}><option value="">From query</option><option value="1000">1 km</option><option value="2000">2 km</option><option value="5000">5 km</option><option value="10000">10 km</option></select></label><label className="compact-control" htmlFor="sort-select">Sort<select id="sort-select" name="sort" value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}><option value="nearest">Nearest</option><option value="relevance">Relevance</option><option value="rating">Rating</option></select></label><label className="check-control" htmlFor="open-now"><input id="open-now" name="openNow" type="checkbox" checked={openNow} onChange={(event) => setOpenNow(event.target.checked)} /> Open now</label></div>
       </section>
       <div className="status-line" role="status" aria-live="polite"><span className={status === 'error' ? 'status-error' : ''}>{status === 'loading' || status === 'resolving' || status === 'locating' ? <LoaderCircle className="spin" size={16} /> : <span className="status-dot" />}{message}</span>{accuracy != null && <span>{accuracyLabel(accuracy)} · {Math.round(accuracy)} m accuracy</span>}{result && <span>Last fetched {formatTime(result.retrieved_at)}</span>}</div>
       <div className="view-toggle"><button className={activeView === 'list' ? 'active' : ''} onClick={() => setActiveView('list')} type="button">List</button><button className={activeView === 'map' ? 'active' : ''} onClick={() => setActiveView('map')} type="button">Map</button></div>

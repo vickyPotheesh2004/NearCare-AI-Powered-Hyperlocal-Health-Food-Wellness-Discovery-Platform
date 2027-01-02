@@ -35,7 +35,7 @@ ALIASES: tuple[tuple[str, Category], ...] = (
     ("hospitals", Category.hospital),
 )
 
-RADIUS_RE = re.compile(r"\b(?:within|under|in|around)?\s*(\d+(?:\.\d+)?)\s*(km|kilometers?|m|meters?)\b", re.I)
+RADIUS_RE = re.compile(r"\b(?:within|under|in|around)?\s*(\d+(?:\.\d+)?)\s*(km|kilometers?|m|meters?|metres?)\b", re.I)
 LOCATION_RE = re.compile(r"\b(?:near|in|around)\s+(.+?)(?=\s+(?:within|under|open\s+now)\b|$)", re.I)
 
 
@@ -44,23 +44,20 @@ def parse_intent(query: str, explicit_category: Category | None, explicit_radius
     if any(term in lowered for term in ("what medicine", "which medicine", "diagnose me", "treatment for")):
         return ParsedIntent(None, explicit_radius, None, explicit_open_now, None, "NearCare finds businesses and does not provide medical advice.")
 
-    category = explicit_category
-    matched = None
-    if category is None:
-        for alias, candidate in ALIASES:
-            if re.search(rf"\b{re.escape(alias)}\b", lowered):
-                category = candidate
-                matched = alias
-                break
+    matches = [(alias, candidate) for alias, candidate in ALIASES if re.search(rf"\b{re.escape(alias)}\b", lowered)]
+    matched_categories = {candidate for _, candidate in matches}
+    if len(matched_categories) > 1:
+        return ParsedIntent(explicit_category, explicit_radius, None, explicit_open_now, None, "Your search names multiple categories. Please choose one.")
+    category = next(iter(matched_categories), explicit_category)
+    matched = matches[0][0] if matches else None
 
     radius = explicit_radius
-    if radius is None:
-        match = RADIUS_RE.search(query)
-        if match:
-            value = float(match.group(1))
-            radius = round(value * (1000 if match.group(2).casefold().startswith("km") else 1))
-            if radius < 1000 or radius > 10000:
-                return ParsedIntent(category, None, None, explicit_open_now, matched, "Choose a radius from 1 km to 10 km.")
+    match = RADIUS_RE.search(query)
+    if match:
+        value = float(match.group(1))
+        radius = round(value * (1000 if match.group(2).casefold().startswith("km") else 1))
+        if radius < 1000 or radius > 10000:
+            return ParsedIntent(category, None, None, explicit_open_now, matched, "Choose a radius from 1 km to 10 km.")
 
     location_text = None
     location_match = LOCATION_RE.search(query)

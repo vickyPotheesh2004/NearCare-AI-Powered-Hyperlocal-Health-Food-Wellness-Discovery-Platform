@@ -25,6 +25,22 @@ CATEGORY_MAP = {
 }
 
 
+def normalize_provider_categories(value: Any) -> list[str]:
+    """Normalize only explicit provider categories; never infer from names."""
+    if not isinstance(value, (list, tuple, set)):
+        return []
+    categories: list[str] = []
+    seen: set[str] = set()
+    for item in value:
+        if not isinstance(item, str):
+            continue
+        category = item.strip().casefold()
+        if category and category not in seen:
+            categories.append(category)
+            seen.add(category)
+    return categories
+
+
 class GeoapifyProvider:
     source = Source.geoapify
     base_url = "https://api.geoapify.com/v1"
@@ -83,6 +99,7 @@ class GeoapifyProvider:
         places: list[Place] = []
         warnings: list[str] = []
         filtered_category_rows = 0
+        seen_provider_ids: set[str] = set()
         for feature in payload.get("features", []):
             props: dict[str, Any] = feature.get("properties") or {}
             coords = (feature.get("geometry") or {}).get("coordinates", [])
@@ -90,17 +107,19 @@ class GeoapifyProvider:
                 continue
             lat, lon = float(coords[1]), float(coords[0])
             distance = haversine_m(location.latitude, location.longitude, lat, lon)
-            provider_categories = [str(value) for value in props.get("categories", [])]
-            # Geoapify can return a broad secondary category for a business
-            # inside a pharmacy query. Strict pharmacy mode accepts only rows
-            # whose primary provider classification is explicitly pharmacy.
-            if category == Category.pharmacy and (not provider_categories or provider_categories[0] != "healthcare.pharmacy"):
+            provider_categories = normalize_provider_categories(props.get("categories"))
+            provider_id = str(props.get("place_id") or f"{lat}:{lon}:{props['name']}")
+            # Category order is not authoritative. Use exact provider evidence.
+            if category == Category.pharmacy and "healthcare.pharmacy" not in provider_categories:
                 filtered_category_rows += 1
                 continue
-            provider_id = str(props.get("place_id") or f"{lat}:{lon}:{props['name']}")
+            if provider_id in seen_provider_ids:
+                continue
+            seen_provider_ids.add(provider_id)
             address = props.get("formatted") or props.get("address_line1")
             maps_url, directions_url, verified = maps_links(str(props["name"]), address, None, False)
-            places.append(Place(id=f"geoapify:{provider_id}", provider_id=provider_id, source=Source.geoapify, name=str(props["name"]), category=category, qualifier=qualifier, category_evidence=provider_categories[0] if provider_categories else None, address=address, latitude=lat, longitude=lon, distance_m=distance, distance_kind="straight_line", business_status="operational" if props.get("datasource", {}).get("raw", {}).get("opening_hours") else "unknown", opening_status="unknown", phone=props.get("contact", {}).get("phone") or props.get("phone"), website=props.get("website"), maps_url=maps_url, directions_url=directions_url, maps_link_verified=verified, retrieved_at=retrieved_at, attribution="© Geoapify contributors"))
+            evidence = "healthcare.pharmacy" if "healthcare.pharmacy" in provider_categories else (provider_categories[0] if provider_categories else None)
+            places.append(Place(id=f"geoapify:{provider_id}", provider_id=provider_id, source=Source.geoapify, name=str(props["name"]), category=category, qualifier=qualifier, category_evidence=evidence, address=address, latitude=lat, longitude=lon, distance_m=distance, distance_kind="straight_line", business_status="operational" if props.get("datasource", {}).get("raw", {}).get("opening_hours") else "unknown", opening_status="unknown", phone=props.get("contact", {}).get("phone") or props.get("phone"), website=props.get("website"), maps_url=maps_url, directions_url=directions_url, maps_link_verified=verified, retrieved_at=retrieved_at, attribution="© Geoapify contributors"))
         if filtered_category_rows:
             warnings.append(f"{filtered_category_rows} provider result(s) were excluded because Geoapify did not verify the requested pharmacy category.")
         return ProviderSearch(places=places, source=Source.geoapify, attribution="© Geoapify contributors", map_mode="maplibre", warnings=warnings)

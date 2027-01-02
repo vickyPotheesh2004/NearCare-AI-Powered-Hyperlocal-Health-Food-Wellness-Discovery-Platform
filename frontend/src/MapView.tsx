@@ -43,9 +43,10 @@ export default function MapView({ places, selectedId, onSelect, userLocation, pe
     if (!host || !styleUrl) { setLifecycle('unconfigured'); return; }
     let disposed = false;
     let loaded = false;
+    let initializationStopped = false;
     let timeoutId: number | null = null;
     const start = () => {
-      if (disposed || map.current) return;
+      if (disposed || initializationStopped || map.current) return;
       const rect = host.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return;
       setLifecycle('initializing');
@@ -53,6 +54,7 @@ export default function MapView({ places, selectedId, onSelect, userLocation, pe
       try {
         instance = new MapLibreMap({ container: host, style: styleUrl, center: [77.5946, 12.9716], zoom: 11, attributionControl: false });
       } catch {
+        initializationStopped = true;
         setLifecycle('failed');
         return;
       }
@@ -62,11 +64,11 @@ export default function MapView({ places, selectedId, onSelect, userLocation, pe
       const onLoad = () => { loaded = true; if (!disposed) { setLifecycle('ready'); instance.resize(); } };
       const onError = (event: { error?: { status?: number } }) => {
         if (disposed) return;
-        if (!loaded) setLifecycle('failed');
+        if (!loaded) { initializationStopped = true; setLifecycle('failed'); }
         else if (event.error?.status === 401 || event.error?.status === 403) setLifecycle('degraded');
       };
       instance.on('load', onLoad); instance.on('error', onError);
-      timeoutId = window.setTimeout(() => { if (!loaded && !disposed) { setLifecycle('failed'); instance.remove(); map.current = null; } }, 15000);
+      timeoutId = window.setTimeout(() => { if (!loaded && !disposed) { initializationStopped = true; setLifecycle('failed'); instance.remove(); map.current = null; } }, 15000);
     };
     resizeObserver.current = new ResizeObserver(() => { if (map.current) map.current.resize(); else start(); });
     resizeObserver.current.observe(host);
@@ -142,7 +144,7 @@ export default function MapView({ places, selectedId, onSelect, userLocation, pe
     {(lifecycle === 'initializing' || lifecycle === 'loading') && <div className="map-loading" role="status">Loading map…</div>}
     {lifecycle === 'failed' && <div className="map-empty"><span className="map-unavailable-icon">!</span><p>The map could not load.<br />Your live results remain available in the list.</p><button className="secondary-button" type="button" onClick={() => setRetry((value) => value + 1)}>Retry map</button></div>}
     {lifecycle === 'degraded' && <div className="map-warning" role="status">Some map resources failed to load. <button type="button" onClick={() => setRetry((value) => value + 1)}>Retry</button></div>}
-    {lifecycle === 'ready' && !places.length && <div className="map-empty"><span className="map-unavailable-icon">⌖</span><p>Your live results will appear here after a search.</p></div>}
+    {lifecycle === 'ready' && !places.length && <div className="map-empty map-empty-hint" aria-hidden="true"><span className="map-unavailable-icon">⌖</span><p>Your live results will appear here after a search.</p></div>}
     {styleUrl && <div className="map-attribution">© Geoapify · © OpenStreetMap contributors</div>}
   </div>;
 }

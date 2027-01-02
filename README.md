@@ -132,3 +132,18 @@ instead of inventing a category.
   map style configuration and actual map rendering must be verified before
   claiming full map-provider completion.
 - Hours and ratings remain unknown unless returned by the selected provider.
+
+## V6 local stabilization checkpoint
+
+V6 repairs exact, order-independent Geoapify pharmacy evidence, stable provider-ID
+deduplication, non-blocking empty-result map messaging, controlled failed-map
+initialization, and honest manual-pin accuracy handling. Local release gates pass:
+backend Ruff, 22 backend tests, frontend typecheck, ESLint, 4 Vitest tests,
+production build, and `git diff --check`. V6 has not been committed, pushed, or
+deployed in this checkpoint; see `docs/RELEASE_CHECKLIST_V6.md` for the remaining
+authorized production and browser-validation gates.
+
+V6.1 adds deterministic search-intent synchronization. Typed categories and
+radii override stale controls, conflicting categories are rejected, and
+category-chip selection rewrites misleading query text. See
+`docs/PRODUCTION_VALIDATION_V6_1.md` for the release evidence.
