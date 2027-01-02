@@ -101,6 +101,12 @@ See `.env.example` for the complete variable-name list.
 See `docs/PRODUCTION_FIX_REPORT.md` and `docs/PRODUCTION_VALIDATION.md` for
 the evidence and remaining deployment checks.
 
+The V3 map lifecycle repair is documented in `docs/ROOT_CAUSE_ANALYSIS_V3.md`,
+`docs/MAP_LIFECYCLE_ARCHITECTURE.md`, and
+`docs/PRODUCTION_VALIDATION_V3.md`. The map canvas remains mounted while live
+results are empty or a map error is displayed; overlays communicate the state
+and retry keeps the same host container.
+
 ## Honest limitations in this checkpoint
 
 - No provider credential is present in the repository or chat, so live data is
