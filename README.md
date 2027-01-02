@@ -148,8 +148,13 @@ radii override stale controls, conflicting categories are rejected, and
 category-chip selection rewrites misleading query text. See
 `docs/PRODUCTION_VALIDATION_V6_1.md` for the release evidence.
 
-V6.2 local stabilization adds process-local provider attempt budgeting, safer
+V6.2 stabilization adds process-local provider attempt budgeting, safer
 location/search generations, unit-parity validation, explicit unknown-hours
 handling, zero-distance sorting, safe external-link rendering, and conservative
-unverified category display. See `docs/RELEASE_REPORT_V6_2.md`. V6.2 remains
-undeployed until explicitly authorized.
+unverified category display. See `docs/RELEASE_REPORT_V6_2.md`. Commit
+`b7af097bc8d83341395a9e1e6a88b31569e44caf` is deployed through the existing
+GitHub/Vercel flow, with the public frontend at
+`https://nearcare-tawny.vercel.app/`. The existing Render backend health
+endpoint returns HTTP 200. Forced browser network interception for map retry
+recovery remains NOT_RUN because it is not exposed by the connected browser
+surface.
