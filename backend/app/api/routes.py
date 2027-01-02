@@ -27,10 +27,10 @@ def request_id_for(request: Request) -> str:
     return getattr(request.state, "request_id", "nc_request")
 
 
-def provider(settings: Settings, client=None):
+def provider(settings: Settings, client=None, budget=None):
     if settings.places_provider == "google" or (settings.places_provider == "auto" and settings.google_maps_rest_api_key):
         return GoogleProvider(settings.google_maps_rest_api_key, settings.request_timeout_seconds)
-    return GeoapifyProvider(settings.geoapify_api_key, settings.request_timeout_seconds, client)
+    return GeoapifyProvider(settings.geoapify_api_key, settings.request_timeout_seconds, client, budget)
 
 
 @router.get("/health", response_model=HealthResponse)
@@ -48,7 +48,7 @@ async def resolve_location(request: Request, body: ResolveLocationRequest, setti
     rid = f"nc_{uuid4().hex[:12]}"
     timestamp = datetime.now(timezone.utc)
     try:
-        candidates = await provider(settings, getattr(request.app.state, "http_client", None)).resolve(body.text, rid, timestamp)
+        candidates = await provider(settings, getattr(request.app.state, "http_client", None), getattr(request.app.state, "provider_budget", None)).resolve(body.text, rid, timestamp)
     except NearCareError as error:
         raise as_http_exception(error, rid) from error
     return ResolveLocationResponse(request_id=rid, status="choose" if len(candidates) > 1 else "resolved" if candidates else "empty", candidates=candidates, source=provider(settings).source, retrieved_at=timestamp)
@@ -59,7 +59,7 @@ async def reverse_geocode(request: Request, body: ReverseGeocodeRequest, setting
     rid = f"nc_{uuid4().hex[:12]}"
     timestamp = datetime.now(timezone.utc)
     try:
-        result = await provider(settings, getattr(request.app.state, "http_client", None)).reverse(body.latitude, body.longitude, rid, timestamp)
+        result = await provider(settings, getattr(request.app.state, "http_client", None), getattr(request.app.state, "provider_budget", None)).reverse(body.latitude, body.longitude, rid, timestamp)
     except NearCareError as error:
         raise as_http_exception(error, rid) from error
     except NotImplementedError as error:
@@ -70,7 +70,7 @@ async def reverse_geocode(request: Request, body: ReverseGeocodeRequest, setting
 @router.post("/search")
 async def search(request: Request, body: SearchRequest, settings: Settings = Depends(get_settings)):
     try:
-        return await run_search(body, provider(settings, getattr(request.app.state, "http_client", None)), settings)
+        return await run_search(body, provider(settings, getattr(request.app.state, "http_client", None), getattr(request.app.state, "provider_budget", None)), settings)
     except NearCareError as error:
         raise as_http_exception(error, request_id_for(request)) from error
     except NotImplementedError as error:
@@ -82,6 +82,6 @@ async def place_details(request: Request, body: PlaceDetailsRequest, settings: S
     if body.source.value != "geoapify":
         raise HTTPException(status_code=503, detail={"code": "PROVIDER_BLOCKED", "message": "Details are not enabled for this provider mode.", "request_id": request_id_for(request)})
     try:
-        return await provider(settings, getattr(request.app.state, "http_client", None)).details(body.provider_id)
+        return await provider(settings, getattr(request.app.state, "http_client", None), getattr(request.app.state, "provider_budget", None)).details(body.provider_id)
     except NearCareError as error:
         raise as_http_exception(error, request_id_for(request)) from error

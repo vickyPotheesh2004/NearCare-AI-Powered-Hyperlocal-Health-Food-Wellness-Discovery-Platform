@@ -25,12 +25,13 @@ export function startLocationAcquisition({ onReading, onComplete, onError, targe
   let timer: number | null = null;
   const finish = () => { if (finished) return; finished = true; if (watchId != null) navigator.geolocation.clearWatch(watchId); if (timer != null) window.clearTimeout(timer); onComplete(best); };
   const consider = (position: GeolocationPosition) => {
+    if (finished) return;
     const reading: LocationReading = { latitude: position.coords.latitude, longitude: position.coords.longitude, accuracy: position.coords.accuracy, timestamp: position.timestamp };
     if (!isBetterReading(best, reading)) return;
     best = reading; onReading(reading);
     if (reading.accuracy <= targetAccuracy) finish();
   };
-  const fail = (error: GeolocationPositionError) => { if (error.code === 1 && !best) { finished = true; if (timer != null) window.clearTimeout(timer); if (watchId != null) navigator.geolocation.clearWatch(watchId); onError('Location permission was denied. Manual location is still available.'); } };
+  const fail = (error: GeolocationPositionError) => { if (finished) return; if (error.code === 1 && !best) { finished = true; if (timer != null) window.clearTimeout(timer); if (watchId != null) navigator.geolocation.clearWatch(watchId); onError('Location permission was denied. Manual location is still available.'); } };
   const options: PositionOptions = { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 };
   watchId = navigator.geolocation.watchPosition(consider, fail, options);
   navigator.geolocation.getCurrentPosition(consider, fail, options);

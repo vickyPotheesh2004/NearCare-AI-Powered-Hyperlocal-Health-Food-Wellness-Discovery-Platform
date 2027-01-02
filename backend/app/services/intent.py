@@ -35,7 +35,7 @@ ALIASES: tuple[tuple[str, Category], ...] = (
     ("hospitals", Category.hospital),
 )
 
-RADIUS_RE = re.compile(r"\b(?:within|under|in|around)?\s*(\d+(?:\.\d+)?)\s*(km|kilometers?|m|meters?|metres?)\b", re.I)
+RADIUS_RE = re.compile(r"\b(?:within|under|in|around)?\s*(\d+(?:\.\d+)?)\s*(km|kilometers?|kilometres?|m|meters?|metres?)\b", re.I)
 LOCATION_RE = re.compile(r"\b(?:near|in|around)\s+(.+?)(?=\s+(?:within|under|open\s+now)\b|$)", re.I)
 
 
@@ -55,7 +55,7 @@ def parse_intent(query: str, explicit_category: Category | None, explicit_radius
     match = RADIUS_RE.search(query)
     if match:
         value = float(match.group(1))
-        radius = round(value * (1000 if match.group(2).casefold().startswith("km") else 1))
+        radius = round(value * (1000 if match.group(2).casefold().startswith(("k",)) else 1))
         if radius < 1000 or radius > 10000:
             return ParsedIntent(category, None, None, explicit_open_now, matched, "Choose a radius from 1 km to 10 km.")
 

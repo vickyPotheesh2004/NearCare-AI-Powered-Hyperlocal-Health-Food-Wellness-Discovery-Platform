@@ -147,3 +147,9 @@ V6.1 adds deterministic search-intent synchronization. Typed categories and
 radii override stale controls, conflicting categories are rejected, and
 category-chip selection rewrites misleading query text. See
 `docs/PRODUCTION_VALIDATION_V6_1.md` for the release evidence.
+
+V6.2 local stabilization adds process-local provider attempt budgeting, safer
+location/search generations, unit-parity validation, explicit unknown-hours
+handling, zero-distance sorting, safe external-link rendering, and conservative
+unverified category display. See `docs/RELEASE_REPORT_V6_2.md`. V6.2 remains
+undeployed until explicitly authorized.

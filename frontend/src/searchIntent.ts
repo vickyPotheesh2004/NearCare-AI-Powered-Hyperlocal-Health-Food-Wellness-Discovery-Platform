@@ -8,7 +8,7 @@ const aliases: Array<[string, Category]> = [
   ['pharmacies', 'pharmacy'], ['pharmacy', 'pharmacy'], ['chemist', 'pharmacy'], ['medical store', 'pharmacy'],
   ['clinics', 'clinic'], ['clinic', 'clinic'], ['hospitals', 'hospital'], ['hospital', 'hospital'],
 ];
-const radiusPattern = /\b(?:within|under|in|around)?\s*(\d+(?:\.\d+)?)\s*(km|kilometers?|m|meters?|metres?)\b/i;
+const radiusPattern = /\b(?:within|under|in|around)?\s*(\d+(?:\.\d+)?)\s*(km|kilometers?|kilometres?|m|meters?|metres?)\b/i;
 
 export function resolveSearchIntent(query: string, selectedCategory: Category | null, selectedRadius: number | null) {
   const matches = aliases.filter(([alias]) => new RegExp(`\\b${alias.replace(/\s+/g, '\\s+')}\\b`, 'i').test(query));
@@ -18,7 +18,7 @@ export function resolveSearchIntent(query: string, selectedCategory: Category | 
   const radiusMatch = radiusPattern.exec(query);
   if (radiusMatch) {
     const value = Number(radiusMatch[1]);
-    radius = Math.round(value * (radiusMatch[2].toLocaleLowerCase().startsWith('km') ? 1000 : 1));
+    radius = Math.round(value * (radiusMatch[2].toLocaleLowerCase().startsWith('k') ? 1000 : 1));
     if (radius < 1000 || radius > 10000) return { category: uniqueCategories[0] ?? selectedCategory, radius_m: null, error: 'Choose a radius from 1 km to 10 km.' };
   }
   return { category: uniqueCategories[0] ?? selectedCategory, radius_m: radius, error: null };

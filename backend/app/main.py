@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.routes import router
 from app.core.config import get_settings
+from app.core.http import ProviderAttemptBudget
 
 settings = get_settings()
 logger = logging.getLogger("nearcare.api")
@@ -18,6 +19,7 @@ logger = logging.getLogger("nearcare.api")
 @asynccontextmanager
 async def lifespan(application: FastAPI):
     application.state.http_client = httpx.AsyncClient(timeout=httpx.Timeout(settings.request_timeout_seconds, connect=2.0), limits=httpx.Limits(max_connections=12, max_keepalive_connections=6), follow_redirects=False)
+    application.state.provider_budget = ProviderAttemptBudget(settings.provider_daily_budget)
     yield
     await application.state.http_client.aclose()
 

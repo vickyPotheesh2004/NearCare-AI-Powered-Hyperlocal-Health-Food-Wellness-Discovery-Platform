@@ -45,10 +45,10 @@ class GeoapifyProvider:
     source = Source.geoapify
     base_url = "https://api.geoapify.com/v1"
 
-    def __init__(self, api_key: str | None, timeout: float, client: httpx.AsyncClient | None = None):
+    def __init__(self, api_key: str | None, timeout: float, client: httpx.AsyncClient | None = None, budget=None):
         self.api_key = api_key
         self.timeout = timeout
-        self.http = ProviderHttp(client or httpx.AsyncClient(timeout=timeout, follow_redirects=False))
+        self.http = ProviderHttp(client or httpx.AsyncClient(timeout=timeout, follow_redirects=False), budget=budget)
 
     def _require_key(self) -> str:
         if not self.api_key:
@@ -99,6 +99,7 @@ class GeoapifyProvider:
         places: list[Place] = []
         warnings: list[str] = []
         filtered_category_rows = 0
+        unverified_category_rows = 0
         seen_provider_ids: set[str] = set()
         for feature in payload.get("features", []):
             props: dict[str, Any] = feature.get("properties") or {}
@@ -119,9 +120,14 @@ class GeoapifyProvider:
             address = props.get("formatted") or props.get("address_line1")
             maps_url, directions_url, verified = maps_links(str(props["name"]), address, None, False)
             evidence = "healthcare.pharmacy" if "healthcare.pharmacy" in provider_categories else (provider_categories[0] if provider_categories else None)
-            places.append(Place(id=f"geoapify:{provider_id}", provider_id=provider_id, source=Source.geoapify, name=str(props["name"]), category=category, qualifier=qualifier, category_evidence=evidence, address=address, latitude=lat, longitude=lon, distance_m=distance, distance_kind="straight_line", business_status="operational" if props.get("datasource", {}).get("raw", {}).get("opening_hours") else "unknown", opening_status="unknown", phone=props.get("contact", {}).get("phone") or props.get("phone"), website=props.get("website"), maps_url=maps_url, directions_url=directions_url, maps_link_verified=verified, retrieved_at=retrieved_at, attribution="© Geoapify contributors"))
+            display_category = category if category in {Category.pharmacy, Category.clinic, Category.hospital, Category.diagnostic_center} else None
+            if category not in {Category.pharmacy, Category.clinic, Category.hospital, Category.diagnostic_center}:
+                unverified_category_rows += 1
+            places.append(Place(id=f"geoapify:{provider_id}", provider_id=provider_id, source=Source.geoapify, name=str(props["name"]), category=display_category, qualifier=qualifier, category_evidence=evidence, address=address, latitude=lat, longitude=lon, distance_m=distance, distance_kind="straight_line", business_status="unknown", opening_status="unknown", phone=props.get("contact", {}).get("phone") or props.get("phone"), website=props.get("website"), maps_url=maps_url, directions_url=directions_url, maps_link_verified=verified, retrieved_at=retrieved_at, attribution="© Geoapify contributors"))
         if filtered_category_rows:
             warnings.append(f"{filtered_category_rows} provider result(s) were excluded because Geoapify did not verify the requested pharmacy category.")
+        if unverified_category_rows:
+            warnings.append(f"{unverified_category_rows} result(s) are shown without a verified {category.value if category else 'requested'} classification because provider metadata was broad or incomplete.")
         return ProviderSearch(places=places, source=Source.geoapify, attribution="© Geoapify contributors", map_mode="maplibre", warnings=warnings)
 
     async def details(self, provider_id: str) -> dict[str, Any]:

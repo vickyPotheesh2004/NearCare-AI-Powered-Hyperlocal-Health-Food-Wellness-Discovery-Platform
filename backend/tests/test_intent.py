@@ -30,6 +30,11 @@ def test_invalid_query_radius_is_rejected():
     assert intent.unsupported_reason
 
 
+def test_kilometre_spelling_is_supported():
+    intent = parse_intent("pharmacy within 1.5 kilometres", None, None, False)
+    assert intent.radius_m == 1500
+
+
 def test_medical_advice_is_not_supported():
     intent = parse_intent("what medicine should I take", None, None, False)
     assert intent.unsupported_reason
