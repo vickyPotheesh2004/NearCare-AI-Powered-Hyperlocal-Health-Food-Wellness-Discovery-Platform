@@ -115,6 +115,13 @@ V4 adds package-native MapLibre worker URL configuration in
 build, but public basemap rendering is not claimed until the repaired build is
 deployed and verified on the authorized origin.
 
+V5 production deployment evidence is recorded in
+`docs/DEPLOYMENT_REPORT_V5.md`, `docs/PRODUCTION_VALIDATION_V5.md`, and
+`docs/RELEASE_CHECKLIST_V5.md`. The current public deployment includes the
+MapLibre worker repair and strict pharmacy classification. If the provider does
+not verify a pharmacy category, NearCare reports an empty result with a warning
+instead of inventing a category.
+
 ## Honest limitations in this checkpoint
 
 - No provider credential is present in the repository or chat, so live data is

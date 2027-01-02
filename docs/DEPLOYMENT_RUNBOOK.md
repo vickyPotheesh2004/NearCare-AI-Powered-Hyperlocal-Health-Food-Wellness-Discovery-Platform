@@ -69,3 +69,9 @@ also contains `frontend/vercel.json` with the install/build/output settings.
 After an authorized deployment, verify the emitted `maplibre-gl-worker-*.mjs`
 asset and the live basemap on the public origin. Do not mark production
 verification from a successful build alone.
+
+## V5 evidence
+
+The V5 release was pushed as `b07a55f` and the strict pharmacy follow-up as
+`cead17d`. The existing Vercel project and Render service were deployed; see
+`docs/DEPLOYMENT_REPORT_V5.md` for sanitized deployment and browser evidence.
