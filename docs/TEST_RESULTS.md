@@ -25,5 +25,5 @@ not stored in the repository.
 | Live Geoapify organic search | PASS | HTTP 200 empty result; no unsupported organic claim |
 | Live Geoapify Place Details | PASS | One sampled result resolved; hours, phone, website, and rating were absent and remained unavailable in the UI |
 | Live provider smoke | PASS | Geoapify selected; Google remains unprobed/disabled |
-| Reverse geocode regression | PASS | Invalid coordinates rejected; missing provider key returns explicit 503; live production endpoint remains 404 until deployed |
+| Reverse geocode regression | PASS | Invalid coordinates rejected; missing provider key returns explicit 503; live production endpoint returned HTTP 200 with provider address |
 | Pharmacy category regression | PASS | Mocked diagnostic row without `healthcare.pharmacy` excluded; verified pharmacy retained with warning support |

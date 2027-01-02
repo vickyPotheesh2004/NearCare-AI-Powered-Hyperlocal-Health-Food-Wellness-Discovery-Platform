@@ -2,6 +2,7 @@ export type Category = 'pharmacy' | 'clinic' | 'hospital' | 'healthy_food' | 'or
 export type MapMode = 'google' | 'maplibre' | 'list_only';
 
 export interface LocationInput { latitude: number; longitude: number; label?: string | null; country_code?: string | null; timezone?: string | null }
+export interface MapLocation { latitude: number; longitude: number; accuracy?: number | null; source: 'gps' | 'manual' }
 export interface Candidate { candidate_id: string; label: string; latitude: number; longitude: number; country_code?: string | null; confidence?: number | null; timezone?: string | null }
 export interface Interval { open: string; close: string; spans_next_day: boolean }
 export interface WeeklyHours { day: number; intervals: Interval[]; state: string }

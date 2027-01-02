@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Crosshair, ExternalLink, LoaderCircle, MapPin, Navigation, Phone, Search, ShieldCheck } from 'lucide-react';
 import { getPlaceDetails, locationFromCandidate, resolveLocation, reverseGeocode, searchBusinesses } from './api';
-import type { Candidate, Category, LocationInput, Place, SearchResponse } from './types';
+import { accuracyLabel, startLocationAcquisition, type LocationReading } from './location';
+import type { Candidate, Category, LocationInput, MapLocation, Place, SearchResponse } from './types';
 
 const MapView = lazy(() => import('./MapView'));
 
@@ -27,12 +28,17 @@ export default function App() {
   const [status, setStatus] = useState<'idle' | 'locating' | 'resolving' | 'loading' | 'error'>('idle');
   const [message, setMessage] = useState('Choose a location to discover nearby places.');
   const [activeView, setActiveView] = useState<'list' | 'map'>('list');
+  const [mapLocation, setMapLocation] = useState<MapLocation | null>(null);
+  const [pendingPin, setPendingPin] = useState<MapLocation | null>(null);
+  const [accuracy, setAccuracy] = useState<number | null>(null);
   const sequence = useRef(0);
   const controller = useRef<AbortController | null>(null);
   const reverseController = useRef<AbortController | null>(null);
   const locationSequence = useRef(0);
+  const acquisitionCleanup = useRef<(() => void) | null>(null);
+  const reverseTimer = useRef<number | null>(null);
 
-  const chooseCandidate = (candidate: Candidate) => { setLocation(locationFromCandidate(candidate)); setLocationText(candidate.label); setCandidates([]); };
+  const chooseCandidate = (candidate: Candidate) => { stopAcquisition(); reverseController.current?.abort(); setPendingPin(null); setAccuracy(null); setMapLocation({ latitude: candidate.latitude, longitude: candidate.longitude, accuracy: null, source: 'manual' }); setLocation(locationFromCandidate(candidate)); setLocationText(candidate.label); setCandidates([]); setMessage('Location selected. Search when you are ready.'); };
 
   const resolve = async () => {
     if (locationText.trim().length < 2) { setMessage('Enter a city, neighbourhood, or address first.'); setStatus('error'); return; }
@@ -41,45 +47,53 @@ export default function App() {
     catch (error) { setStatus('error'); setMessage(error instanceof Error ? error.message : 'Location lookup failed.'); }
   };
 
+  const stopAcquisition = () => { acquisitionCleanup.current?.(); acquisitionCleanup.current = null; };
+
+  const reverseCurrentLocation = (reading: LocationReading, source: 'gps' | 'manual') => {
+    const current = ++locationSequence.current;
+    reverseController.current?.abort();
+    if (reverseTimer.current != null) window.clearTimeout(reverseTimer.current);
+    setLocation({ latitude: reading.latitude, longitude: reading.longitude, label: source === 'gps' ? 'Current location (address resolving)' : 'Selected location (address resolving)' });
+    setLocationText(source === 'gps' ? 'Resolving current location…' : 'Resolving selected location…');
+    setStatus('resolving'); setMessage('Resolving your location…');
+    reverseTimer.current = window.setTimeout(() => {
+      reverseController.current = new AbortController();
+      void reverseGeocode(reading.latitude, reading.longitude, reverseController.current.signal).then((address) => {
+        if (current !== locationSequence.current) return;
+        const label = address.formatted_address || [address.locality, address.city, address.state].filter(Boolean).join(', ') || (source === 'gps' ? 'Current location (address unavailable)' : 'Selected location (address unavailable)');
+        setLocation((value) => value ? { ...value, label } : value); setLocationText(label); setStatus('idle');
+        setMessage(address.formatted_address ? 'Location ready. Search when you are ready.' : 'Location ready; the provider did not return a full address.');
+      }).catch((error) => {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+        if (current !== locationSequence.current) return;
+        const label = source === 'gps' ? 'Current location (address unavailable)' : 'Selected location (address unavailable)';
+        setLocationText(label); setLocation((value) => value ? { ...value, label } : value); setStatus('idle'); setMessage('Location ready; address lookup was unavailable. Search can continue.');
+      });
+    }, 450);
+  };
+
   const useGps = () => {
     if (!navigator.geolocation) { setMessage('GPS is unavailable in this browser. Use manual location instead.'); setStatus('error'); return; }
-    setStatus('locating'); setMessage('Waiting for your location permission…');
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        const current = ++locationSequence.current;
-        reverseController.current?.abort();
-        setLocation({ latitude: coords.latitude, longitude: coords.longitude, label: 'Current location (address resolving)' });
-        setLocationText('Resolving current location…');
-        setStatus('resolving');
-        setMessage('Resolving your current address…');
-        reverseController.current = new AbortController();
-        void reverseGeocode(coords.latitude, coords.longitude, reverseController.current.signal).then((address) => {
-          if (current !== locationSequence.current) return;
-          const label = address.formatted_address || [address.locality, address.city, address.state].filter(Boolean).join(', ') || 'Current location (address unavailable)';
-          setLocation((value) => value ? { ...value, label } : value);
-          setLocationText(label);
-          setStatus('idle');
-          setMessage(address.formatted_address ? 'Location ready. Search when you are ready.' : 'Location ready; the provider did not return a full address.');
-        }).catch((error) => {
-          if (error instanceof DOMException && error.name === 'AbortError') return;
-          if (current !== locationSequence.current) return;
-          setLocationText('Current location (address unavailable)');
-          setLocation((value) => value ? { ...value, label: 'Current location (address unavailable)' } : value);
-          setStatus('idle');
-          setMessage('Location ready; address lookup was unavailable. Search can continue.');
-        });
-      },
-      () => { setStatus('error'); setMessage('GPS was unavailable or denied. Manual location is still available.'); },
-      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
-    );
+    stopAcquisition(); setPendingPin(null); setStatus('locating'); setMessage('Waiting for your location permission…');
+    acquisitionCleanup.current = startLocationAcquisition({
+      onReading: (reading) => { setAccuracy(reading.accuracy); setMapLocation({ latitude: reading.latitude, longitude: reading.longitude, accuracy: reading.accuracy, source: 'gps' }); reverseCurrentLocation(reading, 'gps'); },
+      onComplete: (reading) => { if (reading) { setStatus('idle'); setMessage(`Location ready · ${accuracyLabel(reading.accuracy)} · ${Math.round(reading.accuracy)} m accuracy.`); } },
+      onError: (error) => { setStatus('error'); setMessage(error); },
+    });
   };
+
+  const confirmPin = () => { if (!pendingPin) return; stopAcquisition(); const reading: LocationReading = { latitude: pendingPin.latitude, longitude: pendingPin.longitude, accuracy: 0.1, timestamp: Date.now() }; setMapLocation({ ...pendingPin, source: 'manual', accuracy: null }); setPendingPin(null); setAccuracy(null); reverseCurrentLocation(reading, 'manual'); };
+
+  const onLocationDrag = (latitude: number, longitude: number) => { setPendingPin({ latitude, longitude, accuracy: null, source: 'manual' }); setMessage('Location pin moved. Confirm it to use this search origin.'); };
+
+  useEffect(() => () => { stopAcquisition(); reverseController.current?.abort(); if (reverseTimer.current != null) window.clearTimeout(reverseTimer.current); }, []);
 
   const search = async () => {
     if (!location) { setStatus('error'); setMessage('Choose a location or use GPS before searching.'); return; }
     controller.current?.abort(); const current = ++sequence.current; controller.current = new AbortController(); setStatus('loading'); setMessage('Searching live providers…');
     try {
       const response = await searchBusinesses({ query, location, category, radius_m: radius, open_now: openNow, sort, limit: 20 }, controller.current.signal);
-      if (current !== sequence.current) return; setResult(response); setSelectedId(response.places[0]?.id ?? null); setStatus('idle'); setMessage(response.places.length ? `${response.places.length} live places found.` : 'No places matched. Try a wider radius or another category.');
+      if (current !== sequence.current) return; setResult(response); setSelectedId(response.places[0]?.id ?? null); setCategory(response.effective_query.category); setStatus('idle'); setMessage(response.places.length ? `${response.places.length} live places found.` : 'No places matched. Try a wider radius or another category.');
     } catch (error) { if (error instanceof DOMException && error.name === 'AbortError') return; setStatus('error'); setMessage(error instanceof Error ? error.message : 'Search failed.'); }
   };
 
@@ -90,16 +104,16 @@ export default function App() {
     <main className="main-content">
       <section className="hero"><div><p className="eyebrow">LIVE LOCAL DISCOVERY</p><h1>Find places that fit your day.</h1><p className="hero-copy">Search nearby healthcare, pharmacies, food and wellness businesses using real provider data.</p></div><div className="privacy-note"><ShieldCheck size={18} /><span>Location is used only for your search.</span></div></section>
       <section className="search-panel" aria-label="NearCare search">
-        <div className="location-row"><label className="input-group"><span>Where are you?</span><input value={locationText} onChange={(event) => { const value = event.target.value; setLocationText(value); setCandidates([]); if (location && value !== location.label) { locationSequence.current += 1; reverseController.current?.abort(); setLocation(null); } }} onKeyDown={(event) => { if (event.key === 'Enter') void resolve(); }} placeholder="Neighbourhood or city" aria-label="Location" /><button className="text-button" onClick={useGps} type="button"><Crosshair size={16} /> Use my location</button></label><button className="secondary-button" onClick={() => void resolve()} disabled={status === 'resolving'} type="button">{status === 'resolving' ? <LoaderCircle className="spin" size={16} /> : <Search size={16} />} Find location</button></div>
+        <div className="location-row"><label className="input-group"><span>Where are you?</span><input value={locationText} onChange={(event) => { const value = event.target.value; setLocationText(value); setCandidates([]); if (location && value !== location.label) { locationSequence.current += 1; stopAcquisition(); reverseController.current?.abort(); setLocation(null); setMapLocation(null); setAccuracy(null); } }} onKeyDown={(event) => { if (event.key === 'Enter') void resolve(); }} placeholder="Neighbourhood or city" aria-label="Location" /><button className="text-button" onClick={useGps} type="button"><Crosshair size={16} /> Use my location</button></label><button className="secondary-button" onClick={() => void resolve()} disabled={status === 'resolving'} type="button">{status === 'resolving' ? <LoaderCircle className="spin" size={16} /> : <Search size={16} />} Find location</button></div>
         {candidates.length > 0 && <div className="candidate-list" role="listbox" aria-label="Location candidates">{candidates.map((candidate) => <button key={candidate.candidate_id} className="candidate" onClick={() => chooseCandidate(candidate)} type="button"><MapPin size={16} /><span>{candidate.label}</span></button>)}</div>}
         <div className="query-row"><label className="query-input"><Search size={18} /><input value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void search(); }} placeholder="Try ‘clinics near me’" aria-label="Business search" /><button className="primary-button" onClick={() => void search()} type="button">Search</button></label></div>
         <div className="control-row"><div className="chips" aria-label="Categories">{categories.map((item) => <button key={item.value} type="button" className={`chip ${category === item.value ? 'active' : ''}`} onClick={() => setCategory(category === item.value ? null : item.value)}>{item.label}</button>)}</div><label className="compact-control">Radius<select value={radius ?? ''} onChange={(event) => setRadius(event.target.value ? Number(event.target.value) : null)}><option value="">From query</option><option value="1000">1 km</option><option value="2000">2 km</option><option value="5000">5 km</option><option value="10000">10 km</option></select></label><label className="compact-control">Sort<select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}><option value="nearest">Nearest</option><option value="relevance">Relevance</option><option value="rating">Rating</option></select></label><label className="check-control"><input type="checkbox" checked={openNow} onChange={(event) => setOpenNow(event.target.checked)} /> Open now</label></div>
       </section>
-      <div className="status-line" role="status" aria-live="polite"><span className={status === 'error' ? 'status-error' : ''}>{status === 'loading' || status === 'resolving' || status === 'locating' ? <LoaderCircle className="spin" size={16} /> : <span className="status-dot" />}{message}</span>{result && <span>Last fetched {formatTime(result.retrieved_at)}</span>}</div>
+      <div className="status-line" role="status" aria-live="polite"><span className={status === 'error' ? 'status-error' : ''}>{status === 'loading' || status === 'resolving' || status === 'locating' ? <LoaderCircle className="spin" size={16} /> : <span className="status-dot" />}{message}</span>{accuracy != null && <span>{accuracyLabel(accuracy)} · {Math.round(accuracy)} m accuracy</span>}{result && <span>Last fetched {formatTime(result.retrieved_at)}</span>}</div>
       <div className="view-toggle"><button className={activeView === 'list' ? 'active' : ''} onClick={() => setActiveView('list')} type="button">List</button><button className={activeView === 'map' ? 'active' : ''} onClick={() => setActiveView('map')} type="button">Map</button></div>
       <section className="results-layout">
         <div className={`results-pane ${activeView === 'map' ? 'mobile-hidden' : ''}`}><div className="results-header"><div><p className="eyebrow">NEARBY RESULTS</p><h2>{result?.places.length ?? 0} places</h2></div>{result && <span className="source-badge">Source: {result.source}</span>}</div>{result?.warnings.map((warning) => <div className="warning" key={warning}>{warning}</div>)}{!result && status === 'idle' && <div className="empty-state"><MapPin size={28} /><h3>Your next place is nearby.</h3><p>Choose a location, then search for a pharmacy, clinic, healthy food, or wellness business.</p></div>}{result?.places.map((place) => <PlaceCard key={place.id} place={place} selected={selectedId === place.id} onSelect={() => setSelectedId(place.id)} />)}{result && result.places.length === 0 && <div className="empty-state"><Search size={28} /><h3>No matching places</h3><p>Try a wider radius, another category, or a nearby neighbourhood.</p></div>}</div>
-        <div className={`map-pane ${activeView === 'list' ? 'mobile-hidden' : ''}`}><Suspense fallback={<div className="map-empty">Loading map module…</div>}><MapView places={result?.places ?? []} selectedId={selectedId} onSelect={(id) => { setSelectedId(id); setActiveView('list'); }} /></Suspense></div>
+        <div className={`map-pane ${activeView === 'list' ? 'mobile-hidden' : ''}`}><Suspense fallback={<div className="map-empty">Loading map module…</div>}><MapView places={result?.places ?? []} selectedId={selectedId} userLocation={mapLocation} pendingLocation={pendingPin} onLocationDrag={onLocationDrag} onSelect={(id) => { setSelectedId(id); setActiveView('list'); }} /></Suspense>{pendingPin && <div className="pin-confirm"><span>Search origin moved</span><button className="primary-button" type="button" onClick={confirmPin}>Use this location</button></div>}</div>
       </section>
     </main>
     <footer id="about"><span>NearCare uses provider-supported information only. Missing details stay unknown.</span><span>Built for responsible local discovery.</span></footer>

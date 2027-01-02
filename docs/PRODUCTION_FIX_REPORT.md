@@ -9,7 +9,7 @@ Scope: NearCare only. TopicPulse was not inspected or modified.
 - Existing working-tree changes were preserved; no reset or destructive operation was used.
 - Production frontend returned HTTP 200: `https://nearcare-tawny.vercel.app/`.
 - Production backend health returned HTTP 200: `https://nearcare-api.onrender.com/api/v1/health`.
-- The current production backend returned HTTP 404 for the new reverse-geocode route, confirming these local fixes are not deployed yet.
+- The current production backend exposes the reverse-geocode route and returned HTTP 200 with a provider-returned Bengaluru address during the latest bounded smoke test.
 - The supplied screenshot directly shows a blank basemap, GPS text `Your current location`, and a results-height-driven map surface.
 - A production pharmacy response was inspected. `Anand Diagnostic Laboratory` was returned with `category_evidence: commercial.health_and_beauty`, while the API labeled it `pharmacy`. This confirmed the category-normalization defect.
 
