@@ -1,160 +1,351 @@
 # NearCare
 
-NearCare is a light-only responsive prototype for discovering real nearby
-healthcare, pharmacy, food, and wellness businesses. It uses explicit provider
-configuration and never enables fixture data as live results.
+NearCare is a light-only, responsive discovery prototype for finding real nearby
+healthcare, pharmacy, food, and wellness businesses. It is a discovery tool,
+not a medical diagnosis, emergency service, or substitute for professional care.
 
-## Current status
+NearCare uses real provider data, preserves unknown fields as unavailable, and
+does not create fake businesses, ratings, opening hours, reviews, addresses, or
+medical claims.
 
-The application includes a FastAPI contract, deterministic intent parser,
-Geoapify adapter, server-side reverse geocoding, strict provider-category
-filtering, typed React UI, bounded map/results layout, map error recovery, and
-tests. Live provider search requires an authorized server-side provider key.
-Google mode remains gated until its field mask and key are explicitly probed.
+## Submission status
 
-## Structure
+| Area | Status | Evidence |
+|---|---|---|
+| NearCare scope | Complete | TopicPulse was not modified |
+| Backend validation | PASS | Ruff and 28 pytest tests |
+| Frontend validation | PASS | TypeScript, ESLint, 13 Vitest tests, production build |
+| MapLibre worker | PASS | Package-native worker emitted: 506.83 kB |
+| GitHub CI | PASS | Run 53292573899 |
+| Production frontend | PASS | [nearcare-tawny.vercel.app](https://nearcare-tawny.vercel.app/) |
+| Production backend health | PASS | [health endpoint](https://nearcare-api.onrender.com/api/v1/health) returned HTTP 200 |
+| Production map | PASS | Real browser showed Geoapify roads, labels, canvas, controls, and business markers |
+| Forced map failure/retry interception | NOT_RUN | Connected browser surface did not expose request interception |
+| Overall readiness | PARTIALLY_READY | One browser-only failure-recovery check remains unexecuted |
 
-- `backend/` — FastAPI, Pydantic schemas, provider adapters, domain services, tests.
-- `frontend/` — React + TypeScript + Vite + Tailwind-compatible UI.
-- `docs/` — provider, decision, test, and performance evidence.
+Latest documentation commit: `54b677a38ee54324d60a1d78f3c7b04d1cf55041`.
+The V6.2 implementation commit is `b7af097bc8d83341395a9e1e6a88b31569e44caf`.
+
+## What the user can do
+
+1. Choose a location with browser GPS or search for a public address.
+2. Select a returned location candidate and confirm the search origin.
+3. Type a natural-language request such as `pharmacies within 2 km`.
+4. Use category chips for pharmacies, clinics, hospitals, healthy food, organic
+   stores, or wellness.
+5. Review real nearby results, distance, source attribution, available hours,
+   available ratings, phone numbers, directions, and Google Maps links.
+6. Pan and zoom the map, select a result, and keep the results list usable even
+   when the map or provider metadata is unavailable.
+
+## System architecture
+
+NearCare is a modular monolith with typed service boundaries. The provider,
+intent, search, location, and map modules can be extracted later, but they are
+not deployed as independent microservices today.
+
+```mermaid
+flowchart LR
+    U[User browser] --> UI[React + TypeScript UI]
+    UI --> INT[Deterministic intent resolver]
+    UI --> API[FastAPI API]
+    API --> LOC[Location service]
+    API --> SEARCH[Search service]
+    SEARCH --> BUDGET[Provider budget + concurrency guard]
+    LOC --> BUDGET
+    BUDGET --> GEO[Geoapify adapter]
+    GEO --> DATA[Provider response]
+    DATA --> API
+    API --> UI
+    UI --> MAP[MapLibre map + Geoapify style]
+```
+
+### Repository layout
+
+```text
+NearCare/
+├── backend/
+│   ├── app/api/             HTTP routes and error envelopes
+│   ├── app/core/            configuration, HTTP client, budget guard
+│   ├── app/providers/       provider interfaces and Geoapify adapter
+│   ├── app/services/        intent, search, hours, ranking, links
+│   ├── app/schemas/         Pydantic request and response contracts
+│   └── tests/               provider fixtures and service tests
+├── frontend/
+│   ├── src/App.tsx          authoritative UI/query state
+│   ├── src/api.ts           typed backend client
+│   ├── src/location.ts      GPS refinement and cancellation
+│   ├── src/MapView.tsx      persistent MapLibre lifecycle and markers
+│   ├── src/mapWorker.ts     package-native MapLibre worker URL
+│   └── src/searchIntent.ts  frontend intent parity
+├── docs/                    evidence, reports, decisions, and runbooks
+└── .github/workflows/       CI without provider requests
+```
+
+## Search and intent flow
+
+The typed query and selected category are resolved into one request. A recognized
+category or radius in the query overrides stale controls. A category-chip click
+rewrites conflicting query text so the UI does not silently submit contradictory
+intent.
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant UI as React UI
+    participant Intent as Intent resolver
+    participant API as FastAPI
+    participant Provider as Geoapify
+    User->>UI: Type query or select category
+    UI->>Intent: query + category + radius + sort + open-now
+    Intent-->>UI: resolved category, radius, qualifier
+    UI->>API: one consistent search request
+    API->>Intent: validate and normalize request
+    API->>Provider: bounded async request
+    Provider-->>API: provider records and metadata
+    API-->>UI: normalized places, warnings, source, retrieved time
+    UI-->>User: synchronized cards, markers, and state
+```
+
+Examples:
+
+| Input | Stale selection | Resolved intent |
+|---|---|---|
+| `pharmacies within 10 km` | Hospitals | Pharmacy, 10 km |
+| `hospitals near me` | Pharmacies | Hospital, configured default radius |
+| `clinics within 2 km` | Wellness | Clinic, 2 km |
+| `organic stores within 5 km` | Healthy food | Organic stores, 5 km |
+| `pharmacy within 500 metres` | Clinics | Pharmacy, 500 m |
+
+Out-of-order responses are ignored, obsolete requests are aborted when possible,
+and location changes clear previous results before a new search can replace them.
+
+## Location and reverse-geocoding flow
+
+GPS coordinates are usable immediately. Reverse geocoding runs asynchronously and
+does not block search. The address is provider-returned and may be approximate.
+The displayed accuracy is the browser's real reported accuracy; the 32-metre
+goal is best effort and is never fabricated.
+
+```mermaid
+stateDiagram-v2
+    [*] --> NoLocation
+    NoLocation --> RequestingGPS: Use my location
+    RequestingGPS --> GPSAvailable: browser returns coordinates
+    RequestingGPS --> LocationError: denied / timeout / unavailable
+    GPSAvailable --> ResolvingAddress: reverse-geocode asynchronously
+    ResolvingAddress --> ConfirmedOrigin: candidate selected or origin confirmed
+    ResolvingAddress --> GPSAvailable: address unavailable
+    NoLocation --> SearchingAddress: manual location search
+    SearchingAddress --> CandidateList: provider candidates returned
+    CandidateList --> ConfirmedOrigin: user selects candidate
+    ConfirmedOrigin --> Searching: search uses confirmed coordinates
+    LocationError --> NoLocation: retry or manual selection
+```
+
+Privacy rules:
+
+- Precise coordinates and addresses are not persisted in diagnostic artifacts.
+- Raw provider payloads and credentials are not logged.
+- Backend keys remain server-side.
+- Manual location and GPS-estimated location remain distinguishable.
+
+## Map lifecycle
+
+The map host remains mounted even with zero results. Loading, degraded, and error
+states are overlays, not replacements for the map container. One MapLibre
+instance is owned by each mounted `MapView` component and is disposed on cleanup.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Unconfigured
+    Unconfigured --> Initializing: valid style URL + mounted host
+    Initializing --> Loading: constructor succeeds
+    Initializing --> Failed: constructor or timeout failure
+    Loading --> Ready: style and map load
+    Loading --> Degraded: recoverable tile/resource issue
+    Loading --> Failed: fatal map error
+    Degraded --> Ready: resources recover
+    Failed --> Initializing: user clicks bounded Retry
+    Ready --> Ready: search results or selection changes
+    Ready --> Disposed: unmount
+    Degraded --> Disposed: unmount
+    Failed --> Disposed: unmount
+    Disposed --> [*]
+```
+
+The production build configures the MapLibre worker from the installed package,
+emits it as a separate Vite asset, and configures it before map construction.
+Business markers, user-location markers, and accuracy geometry have independent
+ownership.
+
+## Provider and data rules
+
+- Geoapify is the active provider for live search and reverse geocoding.
+- Google Places mode remains gated until its access, field mask, and cost policy
+  are explicitly verified.
+- Pharmacy inclusion requires exact provider category membership
+  `healthcare.pharmacy`; category array order is not trusted.
+- A provider record named “Diagnostic Laboratory” is not automatically excluded
+  if the provider explicitly supplies `healthcare.pharmacy` evidence. Name-only
+  reclassification is prohibited.
+- Hours, ratings, phone numbers, and operational status are displayed only when
+  explicitly returned by the provider.
+- Missing fields remain unavailable.
+- Restricted provider content is not generically cached or rehosted.
+
+## Environment variables
+
+Create local environment files from the examples; never commit them.
+
+### Backend
+
+| Variable | Purpose |
+|---|---|
+| `GEOAPIFY_API_KEY` | Private server-side Geoapify key |
+| `PLACES_PROVIDER` | Active provider selection |
+| `CORS_ORIGINS` | Explicit allowed frontend origins |
+| `APP_ENV` | Runtime environment label |
+| `ENABLE_LLM` | Optional AI fallback flag; deterministic path is primary |
+| `ENABLE_PROVIDER_CACHE` | Provider cache flag, subject to policy |
+| `PROVIDER_DAILY_BUDGET` | Process-local outbound attempt budget |
+
+### Frontend
+
+| Variable | Purpose |
+|---|---|
+| `VITE_API_BASE_URL` | Public backend base URL |
+| `VITE_MAP_STYLE_URL` | Browser-visible, origin-restricted Geoapify style URL |
+
+Never put `GEOAPIFY_API_KEY` or another private REST key in a `VITE_*` variable.
 
 ## Windows setup
 
-From the repository root:
+Run from the repository root. The path contains an ampersand, so use
+`Set-Location -LiteralPath` when needed.
 
 ```powershell
+$root = 'D:\temp project\NearCare — AI-Powered Hyperlocal Health, Food & Wellness Discovery Platform'
+Set-Location -LiteralPath $root
 py -3.11 -m venv backend\.venv
 backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 Copy-Item .env.example .env
-```
-
-Set exactly one authorized provider key in `.env` before live calls:
-
-- `GEOAPIFY_API_KEY` for the Geoapify + permitted MapLibre/list mode.
-- `GOOGLE_MAPS_REST_API_KEY` only after Google access and field policy are verified.
-
-Start the API:
-
-```powershell
 backend\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --reload --port 8000
 ```
 
-In a second terminal:
+In a second PowerShell window:
 
 ```powershell
-cd frontend
-npm.cmd install
+$root = 'D:\temp project\NearCare — AI-Powered Hyperlocal Health, Food & Wellness Discovery Platform'
+$frontend = Join-Path $root 'frontend'
+Set-Location -LiteralPath $frontend
+npm.cmd ci
 npm.cmd run dev
 ```
 
-Because this Windows workspace path contains an ampersand, Windows npm shims
-may misparse the path. If a local npm command reports that `Wellness` is not a
-command, create a temporary drive alias and run the frontend from it:
+If npm misparses the path and reports that `Wellness` is not a command, use a
+temporary drive alias only for local frontend commands:
 
 ```powershell
 subst N: "D:\temp project\NearCare — AI-Powered Hyperlocal Health, Food & Wellness Discovery Platform"
 N:
-cd N:\frontend
+cd frontend
 npm.cmd ci
 npm.cmd run dev
-# after stopping the dev server:
+# after stopping the dev server
 subst N: /D
 ```
 
-Open `http://localhost:5173`. The backend health endpoint is
+Open `http://localhost:5173`. The local API health endpoint is
 `http://localhost:8000/api/v1/health`.
 
 ## Validation commands
 
 ```powershell
-backend\.venv\Scripts\python.exe -m pytest backend\tests -q
+$root = 'D:\temp project\NearCare — AI-Powered Hyperlocal Health, Food & Wellness Discovery Platform'
+Set-Location -LiteralPath $root
 backend\.venv\Scripts\python.exe -m ruff check backend
-cd frontend
-npm.cmd run typecheck
-npm.cmd run lint
-npm.cmd run build
-npm.cmd test
+backend\.venv\Scripts\python.exe -m pytest backend\tests -q
+$frontend = Join-Path $root 'frontend'
+Set-Location -LiteralPath $frontend
+node (Join-Path $frontend 'node_modules\typescript\bin\tsc') --noEmit
+node (Join-Path $frontend 'node_modules\eslint\bin\eslint.js') .
+node (Join-Path $frontend 'node_modules\vitest\vitest.mjs') run
+node (Join-Path $frontend 'node_modules\vite\bin\vite.js') build
+Set-Location -LiteralPath $root
+git diff --check
+git status --short
 ```
 
-These commands do not call a provider. Live smoke tests must be run separately,
-within the authorized quota, and recorded in `docs/PROVIDER_PROBES.md`.
+The direct Node entry points avoid the Windows ampersand-path npm shim issue.
+CI runs tests without provider requests. Live smoke tests must be run separately
+within the authorized provider quota.
 
-## Environment variables
+## Deployment architecture
 
-Backend keys remain server-side. `VITE_*` values are public browser settings;
-never put REST or OpenRouter secrets in them.
+```mermaid
+flowchart TB
+    DEV[Git push to main] --> CI[GitHub Actions]
+    CI --> CHECKS[Backend + frontend checks]
+    CHECKS --> VERCEL[Vercel: nearcare / frontend]
+    DEV --> RENDER[Render: nearcare-api / backend]
+    VERCEL --> PUBLIC[nearcare-tawny.vercel.app]
+    RENDER --> APIURL[nearcare-api.onrender.com]
+    PUBLIC --> APIURL
+    APIURL --> GEO[Geoapify]
+```
 
-See `.env.example` for the complete variable-name list.
+Deployment settings:
 
-## Production repair notes
+- Vercel root directory: `frontend`
+- Vercel install command: `npm ci --include=dev`
+- Vercel build command: `npm run build`
+- Vercel output directory: `dist`
+- Render root directory: `backend`
+- Render start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+- No new hosting project, paid service, Docker requirement, or billing action.
 
-- GPS coordinates are used immediately for search; the location input is then
-  replaced asynchronously with the provider-returned reverse-geocoded address.
-- Pharmacy results are shown only when Geoapify metadata verifies
-  `healthcare.pharmacy`; unsupported provider rows are excluded with a warning.
-- The results panel scrolls independently from the bounded map panel.
-- Map style failures show a retry state and never hide the live result list.
-- Request logs contain method, path, status, duration, and a request ID only;
-  they do not contain provider keys, request bodies, precise coordinates, or
-  raw provider payloads.
+## Release and verification flow
 
-See `docs/PRODUCTION_FIX_REPORT.md` and `docs/PRODUCTION_VALIDATION.md` for
-the evidence and remaining deployment checks.
+```mermaid
+flowchart LR
+    A[Inspect] --> B[Run local gates]
+    B --> C[Secret scan + diff check]
+    C --> D[Commit and push]
+    D --> E[GitHub CI]
+    E --> F[Vercel / Render deployment]
+    F --> G[HTTP health checks]
+    G --> H[Real-browser map and search checks]
+    H --> I{All mandatory checks?}
+    I -->|Yes| J[Production verified]
+    I -->|No| K[Partial readiness with explicit blocker]
+```
 
-The V3 map lifecycle repair is documented in `docs/ROOT_CAUSE_ANALYSIS_V3.md`,
-`docs/MAP_LIFECYCLE_ARCHITECTURE.md`, and
-`docs/PRODUCTION_VALIDATION_V3.md`. The map canvas remains mounted while live
-results are empty or a map error is displayed; overlays communicate the state
-and retry keeps the same host container.
+## Current limitations
 
-V4 adds package-native MapLibre worker URL configuration in
-`frontend/src/mapWorker.ts` and the Vite/Vercel build contract in
-`frontend/vercel.json`. See `docs/MAP_WORKER_ARCHITECTURE.md`,
-`docs/VERCEL_BUILD_CONFIGURATION.md`, and
-`docs/PRODUCTION_VALIDATION_V4.md`. The worker is emitted by the production
-build, but public basemap rendering is not claimed until the repaired build is
-deployed and verified on the authorized origin.
+- The browser request-interception test for forced map failure and Retry recovery
+  remains `NOT_RUN` because the connected browser surface did not expose that
+  capability.
+- A fresh isolated pinned dependency installation was not rerun in the final
+  release cycle.
+- Provider hours and ratings are frequently unavailable and remain explicitly
+  unavailable when Geoapify does not return them.
+- Render Free may have cold-start latency; no artificial keep-alive traffic is
+  used.
+- Browser GPS accuracy is device-dependent. NearCare displays the actual
+  browser-reported value and does not guarantee 32 metres.
 
-V5 production deployment evidence is recorded in
-`docs/DEPLOYMENT_REPORT_V5.md`, `docs/PRODUCTION_VALIDATION_V5.md`, and
-`docs/RELEASE_CHECKLIST_V5.md`. The current public deployment includes the
-MapLibre worker repair and strict pharmacy classification. If the provider does
-not verify a pharmacy category, NearCare reports an empty result with a warning
-instead of inventing a category.
+## Evidence documents
 
-## Honest limitations in this checkpoint
+- [`docs/RELEASE_REPORT_V6_2.md`](docs/RELEASE_REPORT_V6_2.md)
+- [`docs/REGRESSION_TEST_REPORT_V6_2.md`](docs/REGRESSION_TEST_REPORT_V6_2.md)
+- [`docs/DEPLOYMENT_RUNBOOK.md`](docs/DEPLOYMENT_RUNBOOK.md)
+- [`docs/MAP_LIFECYCLE_ARCHITECTURE.md`](docs/MAP_LIFECYCLE_ARCHITECTURE.md)
+- [`docs/MAP_WORKER_ARCHITECTURE.md`](docs/MAP_WORKER_ARCHITECTURE.md)
+- [`docs/PRODUCTION_VALIDATION_V6_1.md`](docs/PRODUCTION_VALIDATION_V6_1.md)
+- [`docs/PROVIDER_PROBES.md`](docs/PROVIDER_PROBES.md)
 
-- No provider credential is present in the repository or chat, so live data is
-  not claimed until a local key is configured and probed.
-- Google Places is intentionally gated pending an authorized live field-mask
-  probe.
-- The current map panel is a safe list-preserving fallback surface; provider
-  map style configuration and actual map rendering must be verified before
-  claiming full map-provider completion.
-- Hours and ratings remain unknown unless returned by the selected provider.
+## Safety and scope
 
-## V6 local stabilization checkpoint
-
-V6 repairs exact, order-independent Geoapify pharmacy evidence, stable provider-ID
-deduplication, non-blocking empty-result map messaging, controlled failed-map
-initialization, and honest manual-pin accuracy handling. Local release gates pass:
-backend Ruff, 22 backend tests, frontend typecheck, ESLint, 4 Vitest tests,
-production build, and `git diff --check`. V6 has not been committed, pushed, or
-deployed in this checkpoint; see `docs/RELEASE_CHECKLIST_V6.md` for the remaining
-authorized production and browser-validation gates.
-
-V6.1 adds deterministic search-intent synchronization. Typed categories and
-radii override stale controls, conflicting categories are rejected, and
-category-chip selection rewrites misleading query text. See
-`docs/PRODUCTION_VALIDATION_V6_1.md` for the release evidence.
-
-V6.2 stabilization adds process-local provider attempt budgeting, safer
-location/search generations, unit-parity validation, explicit unknown-hours
-handling, zero-distance sorting, safe external-link rendering, and conservative
-unverified category display. See `docs/RELEASE_REPORT_V6_2.md`. Commit
-`b7af097bc8d83341395a9e1e6a88b31569e44caf` is deployed through the existing
-GitHub/Vercel flow, with the public frontend at
-`https://nearcare-tawny.vercel.app/`. The existing Render backend health
-endpoint returns HTTP 200. Forced browser network interception for map retry
-recovery remains NOT_RUN because it is not exposed by the connected browser
-surface.
+NearCare is the only project in this repository scope. TopicPulse is excluded
+from implementation, testing, deployment, and modification for this execution.
