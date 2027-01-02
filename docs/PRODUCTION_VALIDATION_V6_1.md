@@ -31,6 +31,22 @@ intent. For example, `pharmacies within 10 km` could be submitted with
 
 ## Deployment and browser status
 
-Deployment and public browser acceptance are performed after this document is
-committed. Any check not actually run is reported as `NOT_RUN`; no provider data
-or benchmark is fabricated.
+- Git commit: `ccf4f59e16174e029fff962a44b33008a3d2c76a`.
+- GitHub Actions: PASS, run `53284544788`.
+- Vercel: PASS, production deployment Ready and current; existing alias retained.
+- Render health: PASS, HTTP 200 at `/api/v1/health`.
+- Public API search: PASS; `pharmacies within 10 km` with a public Bengaluru
+  test location returned effective category `pharmacy`, radius `10000`, 20 live
+  results, and all sampled categories `pharmacy`.
+- Public browser: PASS; manual location resolution, Pharmacy chip/query state,
+  20 live pharmacy cards, map markers, basemap controls, and attribution were
+  visible.
+- Responsive browser: PASS for 360x800, 390x844, 768x1024, and 1440x900;
+  measured document scroll width equaled client width at each viewport.
+- Map retry interception: NOT_RUN; the connected browser surface did not expose
+  request interception. No public failure was induced.
+- Console: non-fatal provider style-image warnings remain (for example
+  `atm_11`, `office_11`, and `gate_11`); no map initialization error was seen.
+
+No provider data, address, accuracy, or benchmark was fabricated. The exact
+Render source revision was not exposed by the public health endpoint.
