@@ -91,7 +91,10 @@ class GeoapifyProvider:
             lat, lon = float(coords[1]), float(coords[0])
             distance = haversine_m(location.latitude, location.longitude, lat, lon)
             provider_categories = [str(value) for value in props.get("categories", [])]
-            if category == Category.pharmacy and "healthcare.pharmacy" not in provider_categories:
+            # Geoapify can return a broad secondary category for a business
+            # inside a pharmacy query. Strict pharmacy mode accepts only rows
+            # whose primary provider classification is explicitly pharmacy.
+            if category == Category.pharmacy and (not provider_categories or provider_categories[0] != "healthcare.pharmacy"):
                 filtered_category_rows += 1
                 continue
             provider_id = str(props.get("place_id") or f"{lat}:{lon}:{props['name']}")
